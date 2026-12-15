@@ -2,7 +2,12 @@ import numpy as np
 import pytest
 
 from ehl_solver.backend import make_backend
-from ehl_solver.contact_compliance import DirectHalfSpaceCompliance, HalfSpaceFFTCompliance
+from ehl_solver.contact_compliance import (
+    DirectHalfSpaceCompliance,
+    HalfSpaceFFTCompliance,
+    MatrixCompliance,
+    SyntheticAxialEndCompliance,
+)
 from ehl_solver.dry_contact import solve_finite_roller_dry_contact
 from ehl_solver.elasticity import cell_integrated_kernel
 from ehl_solver.geometry import contact_geometry_from_config
@@ -205,6 +210,110 @@ def test_compliance_rejects_mismatched_spacing_and_excess_memory():
         solve_finite_roller_dry_contact(x, y, geometry, 1e-3, 100.0, 113e9, compliance=compliance)
     with pytest.raises(MemoryError, match="budget"):
         DirectHalfSpaceCompliance((9, 9), dx, dy, 113e9, memory_limit_bytes=128)
+
+
+def test_matrix_compliance_reproduces_dense_reference_and_validates_contract():
+    x, y, geometry = _case(nodes=9)
+    dx, dy = x[1] - x[0], y[1] - y[0]
+    direct = DirectHalfSpaceCompliance((9, 9), dx, dy, 113e9)
+    matrix = MatrixCompliance(
+        (9, 9),
+        dx,
+        dy,
+        direct._matrix_cpu,
+    )
+    pressure = np.random.default_rng(2026).random((9, 9)) * 1e9
+    np.testing.assert_allclose(
+        matrix(pressure).cpu().numpy()
+        if hasattr(matrix(pressure), "cpu")
+        else matrix(pressure),
+        direct(pressure),
+        rtol=2e-15,
+        atol=1e-20,
+    )
+    np.testing.assert_allclose(
+        matrix._matrix_cpu,
+        matrix._matrix_cpu.T,
+        rtol=0,
+        atol=0,
+    )
+    assert np.min(np.linalg.eigvalsh(matrix._matrix_cpu)) >= -1e-10
+
+    nonsymmetric = direct._matrix_cpu.copy()
+    nonsymmetric[0, 1] += 1
+    with pytest.raises(ValueError, match="symmetric"):
+        MatrixCompliance((9, 9), dx, dy, nonsymmetric)
+    with pytest.raises(ValueError, match="positive semidefinite"):
+        MatrixCompliance((9, 9), dx, dy, -np.eye(81))
+    with pytest.raises(ValueError, match="shape"):
+        MatrixCompliance((9, 9), dx, dy, np.eye(80))
+    with pytest.raises(MemoryError, match="memory budget"):
+        MatrixCompliance(
+            (9, 9),
+            dx,
+            dy,
+            direct._matrix_cpu,
+            memory_limit_bytes=1,
+        )
+
+
+def test_synthetic_axial_end_compliance_is_zero_limit_and_changes_pressure():
+    x, y, geometry = _case(nodes=9)
+    dx, dy = x[1] - x[0], y[1] - y[0]
+    direct = DirectHalfSpaceCompliance((9, 9), dx, dy, 113e9)
+
+    unmodified = SyntheticAxialEndCompliance(
+        (9, 9),
+        dx,
+        dy,
+        y,
+        direct,
+        0.0,
+    )
+    np.testing.assert_allclose(
+        unmodified._matrix_cpu,
+        direct._matrix_cpu,
+        rtol=2e-15,
+        atol=1e-30,
+    )
+
+    corrected = SyntheticAxialEndCompliance(
+        (9, 9),
+        dx,
+        dy,
+        y,
+        direct,
+        1e-13,
+    )
+    assert np.linalg.norm(corrected._matrix_cpu - direct._matrix_cpu, ord=2) > 0
+    assert corrected.pressure_norm_bound_m_per_pa >= np.linalg.norm(
+        corrected._matrix_cpu,
+        ord=2,
+    ) * (1 - 1e-14)
+
+    baseline = solve_finite_roller_dry_contact(
+        x,
+        y,
+        geometry,
+        1e-3,
+        100.0,
+        113e9,
+        compliance=unmodified,
+        tolerance=1e-8,
+    )
+    comparison = solve_finite_roller_dry_contact(
+        x,
+        y,
+        geometry,
+        1e-3,
+        100.0,
+        113e9,
+        compliance=corrected,
+        tolerance=1e-8,
+    )
+    assert baseline.loads.force_n == pytest.approx(100.0, rel=1e-14)
+    assert comparison.loads.force_n == pytest.approx(100.0, rel=1e-14)
+    assert comparison.relative_kkt_residual <= 1e-8
 
 
 def test_smooth_logarithmic_profile_is_bounded_monotone_and_c1():

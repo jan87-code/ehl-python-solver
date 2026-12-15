@@ -333,6 +333,17 @@ active-set/line-search stagnation and obtain independently supported
 structural stiffness and rest-angle inputs. No finite-body model or external
 structural coupling was implemented in this milestone.
 
+The compliance interface now supports a dense matrix-backed operator:
+`MatrixCompliance` enforces finite values, matching grid shape and spacing,
+symmetry and positive semidefiniteness. `SyntheticAxialEndCompliance` provides
+a bounded dry-contact rank-one axial-end sensitivity correction over the
+existing matrix-backed half-space reference. This remains comparison-only:
+it neither implements FE assembly nor establishes finite-body deformation.
+Focused tests cover matrix linearity/parity, invalid matrix rejection and
+zero-correction/modified-correction load closure. A real FE-derived matrix
+must be supplied independently before a finite-body comparison can claim
+physical validity.
+
 The distinct dry classical line-contact mode is implemented and verified: it
 uses a 1-D cell-integrated logarithmic plane-strain operator, explicit N/m
 line-load conventions, and Hertz pressure/width/approach references. The

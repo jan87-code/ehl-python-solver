@@ -368,13 +368,30 @@ deferred until its stiffness/rest angle are independently specified.
 Dry-contact solvers optionally accept `ContactCompliance` with grid shape,
 spacing, backend, a pressure-to-displacement callable and a safe L2 operator
 norm bound in m/Pa. The compliance must be linear, self-adjoint and
-positive; externally supplied operators are responsible for that contract.
+positive-semidefinite; externally supplied operators are responsible for
+that contract. `MatrixCompliance` validates a dense matrix shape, finite
+values, symmetry and positive semidefiniteness, and applies it to C-order
+`(ny,nx)` pressure fields. It is the interface for an externally supplied
+FE-derived or measured compliance matrix, not an FE solver.
 The default `HalfSpaceFFTCompliance` retains the existing FFT kernel and
 bound. `DirectHalfSpaceCompliance` explicitly builds the same cell-integrated
 influence coefficients for small reference grids, with a conservative norm
-bound and bounded allocation. A future finite-body matrix can implement the
-interface, but is not provided or validated. A supplied operator owns its
-material properties; `e_star_pa` configures only the default half-space.
+bound and bounded allocation.
+
+`SyntheticAxialEndCompliance` provides a comparison-only dry-contact
+sensitivity model. It adds a rank-one positive correction to a matrix-backed
+reference compliance, concentrated in a configurable outer axial band:
+`C_synthetic=C_reference+peak_m_per_pa*w*w^T`. The normalized `w` is the
+outer-end indicator in `(ny,nx)` coordinates, and `peak_m_per_pa` is the
+synthetic end-added spectral displacement/pressure sensitivity. This operator
+is explicitly not a finite-roller FE result and must not be used to claim
+finite-body physics. The zero-correction limit matches the reference matrix;
+focused tests verify dense linearity, symmetry, PSD rejection, grid/spacing
+compatibility, 100 N load closure and KKT convergence.
+
+No FE mesh, stiffness assembly, structural DOFs or finite-body solve is
+implemented. A future FE comparison must provide a complete validated matrix
+on the same cell grid, independent of this synthetic benchmark.
 
 The matched end-loading study and its failed finite-roller EHL gate are
 documented in [PHYSICS.md](PHYSICS.md) and [ROADMAP.md](ROADMAP.md).

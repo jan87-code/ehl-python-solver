@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any, Protocol
 
 import numpy as np
@@ -88,6 +89,7 @@ class DirectHalfSpaceCompliance(ContactCompliance):
         self._pressure_norm_bound_m_per_pa = float(
             np.sqrt(np.max(np.sum(absolute, axis=0)) * np.max(np.sum(absolute, axis=1)))
         )
+        self._matrix_cpu = matrix
         self._matrix = as_float64(matrix, self.backend)
 
     @property
@@ -99,3 +101,165 @@ class DirectHalfSpaceCompliance(ContactCompliance):
         if tuple(pressure.shape) != self.shape:
             raise ValueError("pressure_pa must match compliance shape (ny,nx)")
         return (self._matrix @ pressure.reshape(-1)).reshape(self.shape)
+
+
+class MatrixCompliance(ContactCompliance):
+    """Dense symmetric positive-semidefinite pressure-to-displacement matrix."""
+
+    def __init__(
+        self,
+        grid_shape,
+        dx,
+        dy,
+        matrix,
+        backend=None,
+        *,
+        memory_limit_bytes=2**26,
+    ):
+        if type(memory_limit_bytes) is not int or memory_limit_bytes <= 0:
+            raise ValueError("memory_limit_bytes must be a positive integer")
+        if len(grid_shape) != 2 or any(
+            type(size) is not int or size < 1 for size in grid_shape
+        ):
+            raise ValueError("grid_shape must contain two positive integers (ny,nx)")
+        if (
+            isinstance(dx, bool)
+            or isinstance(dy, bool)
+            or not np.isfinite(dx)
+            or not np.isfinite(dy)
+            or dx <= 0
+            or dy <= 0
+        ):
+            raise ValueError("dx and dy must be positive finite metres")
+        ny, nx = grid_shape
+        count = ny * nx
+        dense = np.asarray(matrix, dtype=np.float64)
+        if dense.shape != (count, count):
+            raise ValueError("matrix must have shape (ny*nx, ny*nx)")
+        if not np.all(np.isfinite(dense)):
+            raise ValueError("matrix must contain only finite values")
+        if dense.nbytes > memory_limit_bytes:
+            raise MemoryError("compliance matrix exceeds its explicit memory budget")
+        symmetry_scale = max(
+            float(np.linalg.norm(dense, ord=np.inf)),
+            np.finfo(np.float64).tiny,
+        )
+        if (
+            np.linalg.norm(dense - dense.T, ord=np.inf)
+            > 1e-12 * symmetry_scale
+        ):
+            raise ValueError("compliance matrix must be symmetric")
+        dense = 0.5 * (dense + dense.T)
+        smallest = float(np.linalg.eigvalsh(dense)[0])
+        eigenvalue_scale = max(
+            float(np.linalg.norm(dense, ord=2)),
+            np.finfo(np.float64).tiny,
+        )
+        if smallest < -1e-10 * eigenvalue_scale:
+            raise ValueError("compliance matrix must be positive semidefinite")
+        if np.min(np.linalg.eigvalsh(dense)) < -1e-10 * eigenvalue_scale:
+            raise ValueError("compliance matrix remained negative after symmetry projection")
+
+        self.shape = grid_shape
+        self.backend = make_backend() if backend is None else backend
+        self.dx_m = float(dx)
+        self.dy_m = float(dy)
+        self._matrix_cpu = dense
+        self._matrix = as_float64(dense, self.backend)
+        self._pressure_norm_bound_m_per_pa = float(
+            np.linalg.norm(dense, ord=2)
+        )
+
+    @property
+    def pressure_norm_bound_m_per_pa(self) -> float:
+        return self._pressure_norm_bound_m_per_pa
+
+    def __call__(self, pressure_pa):
+        pressure = as_float64(pressure_pa, self.backend)
+        if tuple(pressure.shape) != self.shape:
+            raise ValueError("pressure_pa must match compliance shape (ny,nx)")
+        return (self._matrix @ pressure.reshape(-1)).reshape(self.shape)
+
+
+class SyntheticAxialEndCompliance(MatrixCompliance):
+    """Synthetic rank-one end correction added to a reference compliance matrix.
+
+    This is a comparison-only sensitivity model, not a finite-body or FE
+    result. The correction adds peak_m_per_pa times the outer-product of a
+    normalized outer-axial-end weight, and therefore remains positive semidefinite
+    when the reference compliance is positive semidefinite.
+    """
+
+    def __init__(
+        self,
+        grid_shape,
+        dx,
+        dy,
+        y_m,
+        reference_compliance,
+        peak_m_per_pa,
+        *,
+        end_fraction=0.1,
+        backend=None,
+        memory_limit_bytes=2**26,
+    ):
+        if len(grid_shape) != 2:
+            raise ValueError("grid_shape must be (ny,nx)")
+        ny, nx = grid_shape
+        y = np.asarray(y_m, dtype=np.float64)
+        if y.shape != (ny,) or ny < 3 or not np.all(np.isfinite(y)):
+            raise ValueError("y_m must contain one finite axial coordinate per row")
+        if not np.all(np.diff(y) > 0):
+            raise ValueError("y_m must be strictly increasing")
+        spacing = float(y[1] - y[0])
+        if not np.allclose(np.diff(y), spacing, rtol=1e-10, atol=0.0):
+            raise ValueError("y_m must be uniformly spaced")
+        if (
+            isinstance(end_fraction, bool)
+            or not np.isfinite(end_fraction)
+            or not 0 < end_fraction <= 0.5
+        ):
+            raise ValueError("end_fraction must lie in (0, 0.5]")
+        if (
+            isinstance(peak_m_per_pa, bool)
+            or not np.isfinite(peak_m_per_pa)
+            or peak_m_per_pa < 0
+        ):
+            raise ValueError("peak_m_per_pa must be finite and nonnegative")
+        if (
+            getattr(reference_compliance, "shape", None) != grid_shape
+            or not math.isclose(reference_compliance.dx_m, dx, rel_tol=1e-10)
+            or not math.isclose(reference_compliance.dy_m, dy, rel_tol=1e-10)
+        ):
+            raise ValueError("reference_compliance must match grid and spacing")
+        if not hasattr(reference_compliance, "_matrix_cpu"):
+            raise ValueError("reference_compliance must be matrix-backed")
+
+        edges = np.array([y[0] - spacing / 2, y[-1] + spacing / 2])
+        length = float(edges[-1] - edges[0])
+        end_width = end_fraction * length
+        axial_weight = np.where(
+            (y <= edges[0] + end_width) | (y >= edges[-1] - end_width),
+            1.0,
+            0.0,
+        )
+        weight = np.broadcast_to(axial_weight[:, None], grid_shape).reshape(-1)
+        weight_norm = float(np.linalg.norm(weight))
+        if weight_norm == 0:
+            raise ValueError("end_fraction produced an empty synthetic end region")
+        weight /= weight_norm
+        reference = np.asarray(
+            reference_compliance._matrix_cpu,
+            dtype=np.float64,
+        )
+        corrected = reference + float(peak_m_per_pa) * np.outer(weight, weight)
+        super().__init__(
+            grid_shape,
+            dx,
+            dy,
+            corrected,
+            backend=(
+                reference_compliance.backend if backend is None else backend
+            ),
+            memory_limit_bytes=memory_limit_bytes,
+        )

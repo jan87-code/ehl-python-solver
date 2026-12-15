@@ -505,6 +505,14 @@ intermediate-moment branch. The next physical-model comparison should be
 finite-body/FE compliance at frozen prescribed tilts; neither that comparison
 nor structural coupling is implemented here.
 
+The compliance interface is now matrix-ready for a supplied dense operator:
+`MatrixCompliance` validates shape, symmetry and positive semidefiniteness.
+It does not implement an FE mesh or solve a stiffness system. For dry-contact
+sensitivity screening only, `SyntheticAxialEndCompliance` adds a rank-one
+correction to the existing matrix-backed half-space reference. This synthetic
+operator is not evidence for finite-body compliance and must be distinguished
+from an FE-derived matrix in any future result.
+
 ### Matched roller profiles and axial end loading
 
 `examples/run_roller_end_loading.py --output-dir <new-directory>` performs

@@ -537,12 +537,11 @@ The filter prevents the original severe first-step mass deterioration, but
 its accepted step shrank by over an order of magnitude and the moment residual
 improved by only about 0.23% over four corrections while local mass balance
 sat at the `1e-8` intermediate ceiling. This is not a useful path to the
-root. Further damping is not justified; the bordered Newton/active-set
-direction needs modification so it produces a mass-preserving descent rather
-than relying on a line-search envelope. Keep the filter opt-in and retain
-Armijo as production default. Do not retry continuation or implement
-structural coupling until a modified direction passes the existing final
-audits.
+root. Further damping alone is not justified; the next attempt needs
+evidence for a mass-preserving useful descent or globalization change rather
+than a lower step limit. Keep the filter opt-in and retain Armijo as
+production default. Do not retry continuation or implement structural
+coupling until the unchanged final audits pass.
 
 Detailed reports, heartbeats, and accepted field archives remain in the
 ignored `results/finite_roller_moment_20261120_205804/` output; failed/
@@ -555,6 +554,69 @@ next physical milestones, prefer a finite-body/FE compliance comparison at
 the frozen prescribed tilts; structural coupling remains deferred until the
 intermediate contact-equilibrium branch is accepted and its stiffness/rest
 angle are independently specified.
+
+#### Saved-state matrix-free JVP and switching-boundary sweep (2026-12-16)
+
+The failed 1.5625%-target solve was analyzed without another nonlinear solve.
+At `(ny,nx)=(577,769)`, the 882,052-unknown state from checkpoint 005 was
+perturbed in an `h0`-only direction; a second direction was reconstructed
+exactly from checkpoint 000 to 001 using its accepted step `alpha=0.0625`.
+That saved correction changes 25 JFO branches and five cells in the
+1%-of-peak pressure-support diagnostic. The accepted checkpoint-005-to-006
+correction (`alpha=0.0548618721`) was also checked as the latest saved Newton
+direction.
+
+The h0-only direction preserved pressure, content, JFO branches and support.
+Every tested perturbation was feasible. Its mass-block finite-difference
+derivative error decreased from relative L2 `1.12e-2` at step `1e-2` to
+`1.13e-6` at `1e-6`, consistent with convergence to the local derivative.
+The CPU directional derivative and guide-frozen CPU matrix-free product
+agreed; CUDA and CPU mass JVPs differed by `1.6e-13` in absolute L2.
+
+For the saved branch-crossing direction, every tested trial remained
+pressure/content/film feasible. As the step was reduced from `0.0625` through
+`0.015625`, `0.00390625`, `0.0009765625`, and `0.000244140625`, changed JFO
+branches fell from 25 to 23, 13, 5, and zero; support changes fell from five
+to one and then zero. The finite-difference JFO block differed from the
+one-sided JVP while branches changed (relative L2 errors `0.974`, `0.899`,
+`0.699`, and `0.310`), then matched to roundoff once no branch changed. The
+saved base states have no exact `P=D` ties, so guide-selected and
+base-active-set derivatives select the same rows. CUDA/CPU JVPs also agreed:
+mass absolute L2 difference `7.1e-16`, exact JFO block parity, and force and
+moment differences below `1.1e-19`.
+
+The mass block behaves differently from the nonsmooth JFO block. Its
+directional derivative norm at checkpoint 000 was `1.25e-10`; the finite
+mass secant norm decreased from `2.24e-3` at step `0.0625` to `2.20e-6` at
+`0.0000610`, approximately in proportion to step size. At `0.0625`, the
+nonlinear mass residual was `1.40e-4` L2 and `1.88e-5` L-infinity, while the
+mass derivative error was not concentrated near changed JFO rows. This is
+finite-step, predominantly second-order mass deterioration, not evidence of
+an incorrect local mass JVP. The finite-step JFO discrepancy is the expected
+effect of crossing the piecewise-linear `min(P,D)` branches; it vanishes
+when the perturbation remains on the base branches.
+
+At checkpoint 005, the saved direction to checkpoint 006 had zero JFO
+branch changes but changed eight support cells at its accepted step. The
+mass-residual block L2 increased from `3.7917e-4` to `4.2057e-4` while the
+normalized moment residual improved from `-6.5223e-4` to `-6.1644e-4`.
+At one-quarter of that step (`0.0137155`), mass-residual L2 instead decreased
+to `3.7786e-4` and the moment residual improved to `-6.4328e-4`; force stayed
+closed. Thus this saved Newton direction can reduce both mass and moment
+residuals locally, but its accepted step is too large to preserve the mass
+block. CUDA/CPU mass JVPs at this state agreed within `5.3e-16` absolute L2.
+
+No JVP or active-set correction is justified by these data: the selected
+one-sided derivatives are locally valid, while the observed problem is
+finite-step nonlinear globalization and expected branch switching. The
+quarter-step result is not an accepted equilibrium and does not establish
+that repeated damping will converge; the prior bounded mass-filter run
+remains unaccepted. No intermediate-moment solve was attempted, no model,
+equation, tolerance or acceptance gate changed, and the moment-control
+qualification remains limited to the accepted zero and endpoint roots.
+Preserve the next investigation for a mass-preserving useful direction or
+globalization rule before resuming continuation or adding structural
+coupling.
 
 Dry-contact solvers optionally accept `ContactCompliance` with grid shape,
 spacing, backend, a pressure-to-displacement callable and a safe L2 operator

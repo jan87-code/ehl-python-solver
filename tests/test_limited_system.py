@@ -29,6 +29,36 @@ def state_and_guide(*, load=200.0, content=0.65, ny=9, nx=13):
     return case, z, guide
 
 
+def test_guided_complementarity_jvp_matches_local_difference_until_branch_switch():
+    case, state, _ = state_and_guide()
+    probe = LimitedLoadProbe(case, transport_fraction=0.0)
+    n = probe.n
+    cell = n // 2
+    state[cell] = 0.02
+    state[n + cell] = 0.03
+    direction = np.zeros_like(state)
+    direction[cell] = 1.0
+    model = LimitedLoadLinearization(
+        case, state, direction, transport_fraction=0.0
+    )
+    jvp = model.jacobian_vector(state, direction)
+    base = probe.residual(state)
+
+    local_step = 0.005
+    local_trial = state + local_step * direction
+    local_fd = (probe.residual(local_trial) - base) / local_step
+    assert local_trial[cell] < local_trial[n + cell]
+    assert jvp[n + cell] == 1.0
+    assert local_fd[n + cell] == pytest.approx(jvp[n + cell])
+
+    crossing_step = 0.02
+    crossing_trial = state + crossing_step * direction
+    crossing_fd = (probe.residual(crossing_trial) - base) / crossing_step
+    assert crossing_trial[cell] > crossing_trial[n + cell]
+    assert crossing_fd[n + cell] == pytest.approx(0.5)
+    assert crossing_fd[n + cell] != pytest.approx(jvp[n + cell])
+
+
 @pytest.mark.parametrize("mode", ["material", "local"])
 def test_sparse_preconditioner_matches_independent_frozen_film_or_local_flux_action(mode):
     case, z, guide = state_and_guide()

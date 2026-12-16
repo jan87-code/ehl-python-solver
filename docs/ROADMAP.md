@@ -349,12 +349,27 @@ zero root did not qualify: local balance reached its `1e-8` intermediate cap,
 step lengths shrank to about `8e-5`, and normalized moment residual remained
 `-8.50665e-4` (required `2e-7`). Force, global balance, complementarity and
 film remained acceptable, but local mass and moment gates failed. The filter
-does not supply a useful equilibrium path; modify the bordered Newton/active
-set direction before any further continuation or structural coupling.
+does not supply a useful equilibrium path; establish a mass-preserving,
+useful descent or globalization method before further continuation or
+structural coupling.
 Detailed trial, boundary-localization, and JVP diagnostics are in
 [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md) and
 [`PHYSICS.md`](PHYSICS.md). The unresolved rolling-direction pressure spike
 remains separate from this gate.
+
+**JVP diagnosis update:** finite-difference sweeps on saved 769x577 states
+show that the CPU directional derivative, guide-frozen matrix-free product
+and CUDA JVP agree locally by residual block. The JFO secant differs from
+the base derivative only while a finite step crosses complementarity
+branches; it matches once the active branch is unchanged. The mass
+discrepancy decreases with step size and is not concentrated near those
+switches, so an incorrect JVP or a semismooth-row correction is not
+demonstrated. The latest saved Newton direction worsens mass at its accepted
+step but reduces both mass and moment residual blocks at one-quarter step.
+This is not an accepted root and does not qualify repeated damping or a
+continuous branch. Keep the intermediate target unqualified; do not make a
+solver correction or launch another target solve until a mass-preserving
+direction/globalization improvement is supported by further evidence.
 
 **Finite-body reference milestone:** a bounded CPU 3-D sparse tetrahedral
 operator and frozen-pressure comparison have now been implemented for the

@@ -541,11 +541,28 @@ small. A four-correction solve from the accepted zero-moment root remained
 unaccepted: local balance reached `9.986e-9`, but normalized moment residual
 was still `-8.50665e-4`. Accepted steps fell to about `8e-5` and moment error
 improved by only 0.23%. The filter therefore blocks severe deterioration but
-does not produce a useful equilibrium path. The current bordered Newton /
-active-set direction needs modification; do not extend continuation or add
-structural coupling. Full trial comparisons and audits are in
+does not produce a useful equilibrium path. A mass-preserving useful descent
+or globalization change is required; simply lowering the step limit is not
+enough. Do not extend continuation or add structural coupling. Full trial
+comparisons and audits are in
 [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md). Keep intermediate moment roots
 unqualified.
+
+A subsequent finite-difference sweep reused the saved 769x577 states and
+compared the CPU one-sided derivative, guide-frozen matrix-free product and
+CUDA JVP by residual block. The h0-only mass derivative converged with
+shrinking perturbations. Along the saved checkpoint-000 correction, JFO
+finite differences diverged from the base JVP only while 25-to-5
+complementarity branches switched, then matched to roundoff once the branch
+set stopped changing; GPU/CPU JVP discrepancies were at most `7.1e-16` in
+mass L2. The mass secant discrepancy decreased with step size and was not
+localized around switched cells, indicating finite-step nonlinear
+deterioration rather than an incorrect local JVP. The latest saved correction
+could reduce both mass and moment residual blocks at one-quarter of its
+accepted step, although its full accepted step improved moment while
+worsening mass. No active-set/semismooth correction or further intermediate
+solve is justified yet; the target remains unaccepted. Detailed step sweeps
+are recorded in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
 The A-C solves took 328.67, 522.69 and 468.60 s end-to-end, respectively;
 they used 5/8/7 Newton corrections and 253/607/569 GMRES iterations.

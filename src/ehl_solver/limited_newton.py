@@ -140,6 +140,20 @@ def _structural_content_pivots(model, full):
     return np.flatnonzero((matching < 0) & (~full))
 
 
+def _moment_path_stagnation(history, window, minimum_relative_improvement):
+    if window is None or len(history) <= window:
+        return None
+    initial = float(history[-window - 1]["nonlinear_residual_l2"])
+    final = float(history[-1]["nonlinear_residual_l2"])
+    improvement = (initial - final) / max(initial, np.finfo(np.float64).tiny)
+    return {
+        "window_corrections": window,
+        "relative_improvement": improvement,
+        "minimum_relative_improvement": minimum_relative_improvement,
+        "detected": improvement < minimum_relative_improvement,
+    }
+
+
 def solve_limited_load(
     case,
     initial_state=None,
@@ -160,6 +174,8 @@ def solve_limited_load(
     intermediate_stagnation_check=False,
     moment_target_n_m=None,
     angle_scale_rad=MOMENT_ANGLE_SCALE_RAD,
+    moment_stagnation_window=None,
+    moment_stagnation_minimum_improvement=0.02,
 ):
     """Experimental bounded solve from an explicitly unaccepted ND guess.
 
@@ -184,6 +200,17 @@ def solve_limited_load(
         or not 0 < local_balance_tolerance <= 1e-10
         or type(reference_recovery) is not bool
         or type(intermediate_stagnation_check) is not bool
+        or (
+            moment_stagnation_window is not None
+            and (
+                type(moment_stagnation_window) is not int
+                or moment_stagnation_window < 1
+            )
+        )
+        or isinstance(moment_stagnation_minimum_improvement, bool)
+        or not isinstance(moment_stagnation_minimum_improvement, (int, float, np.number))
+        or not np.isfinite(moment_stagnation_minimum_improvement)
+        or not 0 <= moment_stagnation_minimum_improvement < 1
         or type(active_recovery) is not bool
         or preconditioner not in ("material", "local")
         or (state_observer is not None and not callable(state_observer))
@@ -201,6 +228,8 @@ def solve_limited_load(
     )
     if intermediate_stagnation_check and not 0 < probe.transport_fraction < 1:
         raise ValueError("Stagnation rejection is only valid for intermediate transport stages")
+    if moment_stagnation_window is not None and not probe.moment_control:
+        raise ValueError("Moment-path stagnation checks require moment control")
     initial = hertz_guess(case, probe.system)[0] if initial_state is None else np.array(
         initial_state, dtype=np.float64, copy=True
     )
@@ -335,6 +364,27 @@ def solve_limited_load(
             if probe.moment_control:
                 record["moment_residual_normalized"] = float(residual[-1])
             history.append(record)
+            if probe.moment_control and moment_stagnation_window is not None:
+                stagnation = _moment_path_stagnation(
+                    history,
+                    moment_stagnation_window,
+                    moment_stagnation_minimum_improvement,
+                )
+                if stagnation is not None:
+                    record["moment_path_stagnation"] = stagnation
+                    if stagnation["detected"]:
+                        report_heartbeat(
+                            "moment_path_stagnation",
+                            iteration,
+                            emit=True,
+                            **stagnation,
+                        )
+                        raise RuntimeError(
+                            "Moment continuation stagnated: nonlinear residual "
+                            f"improvement {stagnation['relative_improvement']:.3e} "
+                            f"over {moment_stagnation_window} corrections is below "
+                            f"{moment_stagnation_minimum_improvement:.3e}"
+                        )
             report_heartbeat(
                 "setup",
                 iteration,

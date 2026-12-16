@@ -494,6 +494,22 @@ so no intermediate root or continuous moment branch is claimed. Preserve this
 as a nonlinear/active-set continuation limitation, not a failure of the three
 accepted target roots.
 
+A bounded continuation follow-up reused the accepted zero and positive
+endpoint archives and attempted only the first target, 1.5625% of the endpoint
+moment (`4.2877039948e-5 N m`). Six line-search updates moved `alpha` to
+`2.194 urad` and `Mx` to `12.055 uN m`, but the moment residual remained
+`-30.822 uN m`; local mass balance degraded from `1.03e-13` to `3.61e-5`
+against the unchanged `1e-10` gate. `h_c` stayed near `476.313 nm`, while
+`h_min` moved from `351.878` to `351.718 nm`. These are unaccepted Newton
+iterates, not intermediate equilibrium results. The accurate Krylov solves
+(about `1e-11` true relative residual) and zero-root Schur indicator (`0.6166`)
+do not indicate a nearly singular border as the primary issue. Small accepted
+line-search fractions and worsening local mass point instead to
+pressure-feasibility/active-set globalization. The run was stopped before a
+smaller target could be tried; no accepted intermediate seed exists and no
+continuity or uniqueness claim is made. Full iterate metrics and checkpoint
+location are recorded in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
 The A-C solves took 328.67, 522.69 and 468.60 s end-to-end, respectively;
 they used 5/8/7 Newton corrections and 253/607/569 GMRES iterations.
 SuperLU setup/application and CUDA JVP/FFT timings, complete timing breakdown,

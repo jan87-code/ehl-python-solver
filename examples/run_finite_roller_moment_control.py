@@ -32,12 +32,15 @@ from ehl_solver.limited_system import (
     MOMENT_NORMALIZED_TOLERANCE,
     LimitedLoadProbe,
 )
+from ehl_solver.moment_continuation import BoundedMomentContinuation
 
 NX = 769
 NY = 577
 MOMENT_SCALE_FRACTION = 0.5
 INITIAL_TILT_OFFSET_RAD = 5e-5
 SPIKE_WINDOW_HALF_WIDTH_M = 15e-6
+MOMENT_PATH_STAGNATION_WINDOW = 2
+MOMENT_PATH_MINIMUM_IMPROVEMENT = 0.02
 DEFAULT_SYMMETRIC_SEED = Path(
     "results/finite_roller_ehl_xref_20261120_152600_retry1"
 )
@@ -214,7 +217,16 @@ def _write_case_report(output, label, report):
     )
 
 
-def solve_case(output, label, case, initial_state, moment_target_n_m):
+def solve_case(
+    output,
+    label,
+    case,
+    initial_state,
+    moment_target_n_m,
+    *,
+    moment_stagnation_window=None,
+    moment_stagnation_minimum_improvement=MOMENT_PATH_MINIMUM_IMPROVEMENT,
+):
     stem = f"{label}_{NX}x{NY}"
     directory = output / stem
     directory.mkdir()
@@ -244,6 +256,12 @@ def solve_case(output, label, case, initial_state, moment_target_n_m):
         "moment_absolute_tolerance_n_m": MOMENT_ABSOLUTE_TOLERANCE_N_M,
         "moment_normalized_tolerance": MOMENT_NORMALIZED_TOLERANCE,
         "angle_scale_rad": MOMENT_ANGLE_SCALE_RAD,
+        "moment_stagnation_window": moment_stagnation_window,
+        "moment_stagnation_minimum_improvement": (
+            moment_stagnation_minimum_improvement
+            if moment_stagnation_window is not None
+            else None
+        ),
         "initial_alpha_rad": probe.angle_rad(initial_state),
         "status": "running",
     }
@@ -267,6 +285,8 @@ def solve_case(output, label, case, initial_state, moment_target_n_m):
             local_balance_tolerance=1e-10,
             moment_target_n_m=moment_target_n_m,
             angle_scale_rad=MOMENT_ANGLE_SCALE_RAD,
+            moment_stagnation_window=moment_stagnation_window,
+            moment_stagnation_minimum_improvement=moment_stagnation_minimum_improvement,
         )
     except LimitedNewtonError as exc:
         solver_wall = time.perf_counter() - solver_started
@@ -700,28 +720,278 @@ def run(seed_symmetric_dir, seed_positive_dir, output):
     return report
 
 
+def run_intermediate_continuation(accepted_root_dir, output):
+    """Continue from saved accepted endpoint roots without rerunning them."""
+    accepted_root_dir = Path(accepted_root_dir)
+    output.mkdir(parents=True, exist_ok=False)
+    case = _case(0.0)
+    root_specs = (
+        ("A_zero_moment_769x577", 0.0),
+        ("B_positive_0p5_mrad_769x577", None),
+    )
+    saved_roots = {}
+    for label, expected_target in root_specs:
+        directory = accepted_root_dir / label
+        report_path = directory / f"{label}_report.json"
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        if report.get("status") != "accepted_audited_root":
+            raise ValueError(f"saved endpoint is not accepted: {report_path}")
+        if report.get("grid_nx_ny") != [NX, NY]:
+            raise ValueError(f"saved endpoint has the wrong grid: {report_path}")
+        target = (
+            float(report["moment_target_n_m"])
+            if expected_target is None
+            else expected_target
+        )
+        state = _load_state(_seed_path(accepted_root_dir, label.removesuffix("_769x577"), NX, NY))
+        probe = LimitedLoadProbe(
+            case,
+            transport_fraction=0.0,
+            moment_target_n_m=target,
+            angle_scale_rad=MOMENT_ANGLE_SCALE_RAD,
+        )
+        audit = audit_limited_state(probe, state, direct=True)
+        if not audit["numerically_accepted"]:
+            raise ValueError(f"saved endpoint failed fresh CPU audit: {label}")
+        saved_roots[label] = (state, target, audit)
+    zero_state, zero_target, _ = saved_roots["A_zero_moment_769x577"]
+    endpoint_state, endpoint_target, endpoint_audit = saved_roots[
+        "B_positive_0p5_mrad_769x577"
+    ]
+    if zero_target != 0.0 or endpoint_target <= 0.0:
+        raise ValueError("saved roots do not bracket a positive target-moment path")
+    endpoint_probe = LimitedLoadProbe(
+        case,
+        transport_fraction=0.0,
+        moment_target_n_m=endpoint_target,
+        angle_scale_rad=MOMENT_ANGLE_SCALE_RAD,
+    )
+    endpoint_pressure, _, _ = endpoint_probe.fields(endpoint_state)
+    endpoint_moment = endpoint_probe.physical_contact_moment_x_n_m(endpoint_pressure)
+    if abs(endpoint_moment - endpoint_target) > MOMENT_ABSOLUTE_TOLERANCE_N_M:
+        raise ValueError("saved positive endpoint does not match its target moment")
+
+    controller = BoundedMomentContinuation()
+    report = {
+        "milestone": "bounded_finite_roller_intermediate_moment_continuation",
+        "backend": "hybrid CUDA float64 donor/JFO JVP with CPU SuperLU and independent CPU audits",
+        "grid_nx_ny": [NX, NY],
+        "target_endpoint_moment_n_m": endpoint_target,
+        "continuation_interval_fraction": [0.0, controller.maximum_fraction],
+        "initial_step_fraction": controller.initial_step_fraction,
+        "maximum_step_fraction": controller.maximum_step_fraction,
+        "minimum_step_fraction": controller.minimum_step_fraction,
+        "maximum_attempts": controller.maximum_attempts,
+        "maximum_consecutive_failures": controller.maximum_consecutive_failures,
+        "endpoint_roots_reused": {
+            "zero": {
+                "path": str(accepted_root_dir / "A_zero_moment_769x577"),
+                "fresh_cpu_audit": saved_roots["A_zero_moment_769x577"][2],
+            },
+            "positive": {
+                "path": str(accepted_root_dir / "B_positive_0p5_mrad_769x577"),
+                "moment_n_m": endpoint_moment,
+                "fresh_cpu_audit": endpoint_audit,
+            },
+        },
+        "attempts": [],
+        "accepted_samples": [],
+        "status": "running",
+    }
+
+    def save_report():
+        (output / "continuation_report.json").write_text(
+            json.dumps(json_value(report), indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+
+    current_state = zero_state
+    current_fraction = 0.0
+    current_probe = LimitedLoadProbe(
+        case,
+        transport_fraction=0.0,
+        moment_target_n_m=0.0,
+        angle_scale_rad=MOMENT_ANGLE_SCALE_RAD,
+    )
+    current_fields = current_probe.fields(current_state)
+    current_metrics, _ = finite_roller_metrics(case, current_probe, current_state)
+    while True:
+        fraction = controller.propose()
+        if fraction is None:
+            break
+        attempt_number = len(report["attempts"]) + 1
+        label = f"E_path_{fraction * 100:06.2f}pct_attempt_{attempt_number:02d}"
+        target = fraction * endpoint_target
+        root, item = solve_case(
+            output,
+            label,
+            case,
+            current_state,
+            target,
+            moment_stagnation_window=MOMENT_PATH_STAGNATION_WINDOW,
+            moment_stagnation_minimum_improvement=MOMENT_PATH_MINIMUM_IMPROVEMENT,
+        )
+        record = {
+            "attempt": attempt_number,
+            "target_fraction": fraction,
+            "moment_target_n_m": target,
+            "seed_fraction": current_fraction,
+            "seed_label": (
+                "A_zero_moment_769x577"
+                if current_fraction == 0.0
+                else report["accepted_samples"][-1]["case_label"]
+            ),
+            "status": item["status"],
+            "case_label": label,
+            "complete_wall_seconds": item.get("complete_wall_seconds"),
+            "report_path": str(output / f"{label}_{NX}x{NY}" / f"{label}_{NX}x{NY}_report.json"),
+        }
+        if root is None:
+            controller.reject(fraction)
+            record["accepted_fraction_after_attempt"] = controller.accepted_fraction
+            record["reduced_next_step_fraction"] = controller.step_fraction
+            report["attempts"].append(record)
+            report["last_failure"] = {
+                "reason": item.get("failure_reason"),
+                "newton_history": item.get("newton_history"),
+            }
+            if controller.stop_reason is not None:
+                report["status"] = controller.stop_reason
+                report["stop_reason"] = controller.stop_reason
+            save_report()
+            if controller.stop_reason is not None:
+                break
+            continue
+
+        controller.accept(fraction)
+        next_probe = LimitedLoadProbe(
+            case,
+            transport_fraction=0.0,
+            moment_target_n_m=target,
+            angle_scale_rad=MOMENT_ANGLE_SCALE_RAD,
+        )
+        next_fields = next_probe.fields(root.state)
+        next_metrics = item["metrics"]
+        previous_sample = (
+            report["accepted_samples"][-1]
+            if report["accepted_samples"]
+            else {
+                "alpha_rad": 0.0,
+                "h0_m": current_metrics["h0_m"],
+                "h_c_m": current_metrics["h_c_m"],
+                "h_min_m": current_metrics["h_min_m"],
+                "pressure_centroid_y_m": current_metrics["pressure_centroid_m"][1],
+            }
+        )
+        record.update(
+            accepted_fraction_after_attempt=controller.accepted_fraction,
+            alpha_rad=item["recovered_alpha_rad"],
+            h0_m=item["h0_m"],
+            h_c_m=next_metrics["h_c_m"],
+            h_min_m=next_metrics["h_min_m"],
+            h_min_coordinates_m=next_metrics["h_min_coordinates_m"],
+            pressure_centroid_y_m=next_metrics["pressure_centroid_m"][1],
+            physical_contact_moment_x_n_m=next_metrics["physical_contact_moment_x_n_m"],
+            force_relative_error=item["independent_cpu_audit"]["force_relative_error"],
+            moment_residual_n_m=item["independent_cpu_audit"]["moment_residual_n_m"],
+            relative_local_mass_balance=item["independent_cpu_audit"]["mass"]["relative_local_balance"],
+            relative_global_mass_balance=item["independent_cpu_audit"]["mass"]["relative_global_balance"],
+            jfo_complementarity=item["independent_cpu_audit"]["mass"]["maximum_complementarity"],
+            film_reconstruction_error_m=item["independent_cpu_audit"]["film_reconstruction_error_m"],
+            performance=item["performance"],
+            changes_from_previous_accepted={
+                "alpha_rad": item["recovered_alpha_rad"] - previous_sample["alpha_rad"],
+                "h0_m": item["h0_m"] - previous_sample["h0_m"],
+                "h_c_relative": next_metrics["h_c_m"] / previous_sample["h_c_m"] - 1.0,
+                "h_min_relative": next_metrics["h_min_m"] / previous_sample["h_min_m"] - 1.0,
+                "centroid_y_m": next_metrics["pressure_centroid_m"][1]
+                - previous_sample["pressure_centroid_y_m"],
+                "pressure_relative_l2": float(
+                    np.linalg.norm(next_fields[0] - current_fields[0])
+                    / max(np.linalg.norm(current_fields[0]), np.finfo(np.float64).tiny)
+                ),
+                "film_relative_l2": float(
+                    np.linalg.norm(next_fields[2] - current_fields[2])
+                    / max(np.linalg.norm(current_fields[2]), np.finfo(np.float64).tiny)
+                ),
+                "theta_linf": float(np.max(np.abs(next_fields[1] - current_fields[1]))),
+            },
+        )
+        report["attempts"].append(record)
+        report["accepted_samples"].append(record.copy())
+        current_state = root.state.copy()
+        current_fraction = fraction
+        current_probe = next_probe
+        current_fields = next_fields
+        current_metrics, _ = finite_roller_metrics(case, current_probe, current_state)
+        save_report()
+
+    if controller.complete:
+        report["status"] = "target_reached_with_accepted_intermediate_roots"
+        report["stop_reason"] = "requested_fraction_reached"
+    elif report["status"] == "running":
+        report["status"] = controller.stop_reason or "continuation_stopped"
+        report["stop_reason"] = controller.stop_reason or "continuation_stopped"
+    report["highest_accepted_fraction"] = controller.accepted_fraction
+    report["observed_alpha_monotone_increasing"] = bool(
+        len(report["accepted_samples"]) >= 2
+        and all(
+            right["alpha_rad"] > left["alpha_rad"]
+            for left, right in zip(
+                report["accepted_samples"],
+                report["accepted_samples"][1:],
+                strict=False,
+            )
+        )
+    )
+    save_report()
+    return report
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--symmetric-seed-dir", type=Path, default=DEFAULT_SYMMETRIC_SEED)
     parser.add_argument("--positive-seed-dir", type=Path, default=DEFAULT_POSITIVE_SEED)
+    parser.add_argument(
+        "--continue-intermediate-only",
+        action="store_true",
+        help="reuse accepted 769x577 moment roots and continue from zero to half moment",
+    )
+    parser.add_argument(
+        "--accepted-moment-dir",
+        type=Path,
+        default=Path("results/finite_roller_moment_20261120_205804"),
+    )
     parser.add_argument("--output-dir", type=Path)
     args = parser.parse_args(argv)
     output = args.output_dir
     if output is None:
-        output = Path("results") / (
-            "finite_roller_moment_" + datetime.now().strftime("%Y%m%d_%H%M%S")
+        prefix = (
+            "finite_roller_moment_path_"
+            if args.continue_intermediate_only
+            else "finite_roller_moment_"
         )
-    result = run(args.symmetric_seed_dir, args.positive_seed_dir, output)
-    (output / "report.json").write_text(
-        json.dumps(json_value(result), indent=2, allow_nan=False) + "\n",
-        encoding="utf-8",
-    )
-    for label, item in result["cases"].items():
+        output = Path("results") / (
+            prefix + datetime.now().strftime("%Y%m%d_%H%M%S")
+        )
+    if args.continue_intermediate_only:
+        result = run_intermediate_continuation(args.accepted_moment_dir, output)
+        cases = result["attempts"]
+    else:
+        result = run(args.symmetric_seed_dir, args.positive_seed_dir, output)
+        (output / "report.json").write_text(
+            json.dumps(json_value(result), indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+        cases = result["cases"].values()
+    for item in cases:
         print(
-            f"{label}: {item['status']} "
-            f"(alpha={item.get('recovered_alpha_rad')}, "
+            f"{item.get('case_label', item.get('label'))}: {item['status']} "
+            f"(alpha={item.get('recovered_alpha_rad', item.get('alpha_rad'))}, "
             f"complete={item.get('complete_wall_seconds')} s)"
         )
+    if args.continue_intermediate_only:
+        return 0 if result["status"] == "target_reached_with_accepted_intermediate_roots" else 2
     return 0 if all(
         result["cases"][name]["status"] == "accepted_audited_root"
         for name in ("A_zero_moment", "B_positive_0p5_mrad", "C_negative_0p5_mrad")

@@ -355,15 +355,68 @@ attempt was stopped with its checkpoints preserved; it does not invalidate
 the three independently accepted roots, but does prevent claiming a
 continuous intermediate-moment branch.
 
+#### Bounded positive-moment continuation follow-up (2026-12-16)
+
+The accepted zero and `+0.0027441305566574 N m` endpoint archives were reused;
+neither endpoint was recomputed. The first adaptive target was 1.5625% of the
+endpoint moment, `M_target=4.2877039948e-5 N m`, on the production 769x577
+hybrid CUDA/CPU path. It produced six accepted line-search updates, but no
+accepted EHL root. The following are the initial state and successive
+Newton-iterate checkpoints, not equilibria. Coordinates use `(ny,nx)`, and
+the pressure centroid is the axial `y` coordinate.
+
+| State | `alpha` (urad) | `h0` (um) | `h_c` (nm) | `h_min` (nm) | centroid `y` (um) | `Mx` (uN m) | `Mx-M_target` (uN m) | relative local mass |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Initial | 0 | -1.987085298 | 476.313069 | 351.877965 | 0 | 0 | -42.877040 | `1.03e-13` |
+| 1 | 0.487809 | -1.987085292 | 476.313070 | 351.842326 | -0.026798 | 2.679815 | -40.197225 | `1.24e-5` |
+| 2 | 0.898953 | -1.987085278 | 476.313070 | 351.812349 | -0.049385 | 4.938467 | -37.938573 | `2.03e-5` |
+| 3 | 1.151319 | -1.987085267 | 476.313070 | 351.793972 | -0.063248 | 6.324797 | -36.552243 | `2.28e-5` |
+| 4 | 1.521480 | -1.987085243 | 476.313071 | 351.767058 | -0.083583 | 8.358310 | -34.518730 | `2.84e-5` |
+| 5 | 1.868683 | -1.987085216 | 476.313072 | 351.741853 | -0.102657 | 10.265707 | -32.611333 | `3.28e-5` |
+| 6 | 2.194355 | -1.987085184 | 476.313072 | 351.718245 | -0.120548 | 12.054825 | -30.822215 | `3.61e-5` |
+
+Force remained closed to `2.22e-16` relative error and film stayed positive,
+but the final moment residual exceeded both moment gates by orders of
+magnitude. Relative global mass balance was `2.36e-8`, local mass balance
+`3.61e-5` against the unchanged `1e-10` requirement, and JFO complementarity
+was `1.22e-9`. The minimum film remained at `(x,y)=(22.991,-399.306) um`.
+No independent full-field elasticity reconstruction was run for these
+unaccepted iterates.
+
+Accepted line-search fractions were only `0.0365` to `0.0625`; each of the
+first six Newton corrections required three linear-solve/line-search attempts.
+The completed corrections' independently recomputed Krylov true relative
+residuals were approximately `1e-11` (79 GMRES iterations per attempt).
+The next correction also reached a `1.24e-11` true relative residual, but
+the diagnostic run was stopped before its line search completed. The partial
+run used 1,497 GMRES iterations across completed and partial attempts; this is
+not a completed-solve performance result. Its checkpoints and heartbeat are
+preserved under the ignored
+`results/finite_roller_moment_path_20261216_112941/` directory.
+
+The target moment and angle moved monotonically in these damped iterates, but
+the growing local mass error means this is not evidence of a continuous
+equilibrium branch. The accurate linear solves and the previously measured
+zero-root Schur indicator (`0.6166`) do not point to a nearly singular
+bordered system as the primary blocker. The dominant observed issue remains
+nonlinear globalization around the pressure-feasibility/active-set boundary:
+very small accepted corrections make moment progress while degrading local
+mass balance. No smaller target was attempted because no intermediate state
+passed the existing acceptance gates and only accepted roots may seed the next
+target. The accepted zero and endpoint roots remain the highest accepted
+states; the intermediate branch is still unqualified.
+
 Detailed reports, heartbeats, and accepted field archives remain in the
 ignored `results/finite_roller_moment_20261120_205804/` output; failed/
 stopped midpoint checkpoints remain in separate ignored result directories.
 The finite-roller moment-control gate is therefore passed for `M=0` and the
 two qualified endpoint moments only. Resolve intermediate-target active-set
-and line-search stagnation before implementing external angular stiffness.
-Among the next physical milestones, prefer a finite-body/FE compliance
-comparison at the frozen prescribed tilts; structural coupling remains
-deferred until its stiffness/rest angle are independently specified.
+and line-search stagnation, including the local-mass deterioration seen in
+this follow-up, before implementing external angular stiffness. Among the
+next physical milestones, prefer a finite-body/FE compliance comparison at
+the frozen prescribed tilts; structural coupling remains deferred until the
+intermediate contact-equilibrium branch is accepted and its stiffness/rest
+angle are independently specified.
 
 Dry-contact solvers optionally accept `ContactCompliance` with grid shape,
 spacing, backend, a pressure-to-displacement callable and a safe L2 operator

@@ -24,6 +24,7 @@ from ehl_solver.limited_continuation import (
 from ehl_solver.limited_newton import (
     LimitedNewtonError,
     LimitedObserverError,
+    _moment_path_stagnation,
     _structural_content_pivots,
     fraction_to_boundary,
     solve_limited_load,
@@ -672,3 +673,23 @@ def test_moment_control_bounds_each_tilt_update_and_absolute_tilt():
     assert fraction_to_boundary(probe, state, direction) == 0.0
     state[-1] = 0.0005001 / probe.angle_scale_rad
     assert not probe.feasible(state)
+
+
+def test_moment_path_stagnation_detects_flat_nonlinear_progress_only():
+    history = [
+        {"nonlinear_residual_l2": 1.0},
+        {"nonlinear_residual_l2": 0.996},
+        {"nonlinear_residual_l2": 0.991},
+    ]
+    assert _moment_path_stagnation(history, 2, 0.02) == {
+        "window_corrections": 2,
+        "relative_improvement": pytest.approx(0.009),
+        "minimum_relative_improvement": 0.02,
+        "detected": True,
+    }
+    improved = [
+        {"nonlinear_residual_l2": 1.0},
+        {"nonlinear_residual_l2": 0.98},
+        {"nonlinear_residual_l2": 0.95},
+    ]
+    assert not _moment_path_stagnation(improved, 2, 0.02)["detected"]

@@ -320,11 +320,20 @@ those three discrete targets only. The optional 50%-moment target was not
 accepted: a feasible endpoint-field blend closed force and moment initially,
 but relative local mass balance remained about `9.5e-2` after four accepted
 corrections and complementarity worsened. Direct and one bounded target
-continuation also stagnated. Do not treat endpoint roots as evidence of a
-continuous, smoothly traversable moment branch, and do not implement
-external angular stiffness on the assumption that the intermediate branch
-is solved. The unresolved rolling-direction pressure spike remains separate
-from this gate.
+continuation also stagnated. A follow-up reused the accepted endpoints and
+attempted a 1.5625%-of-endpoint target (`4.2877e-5 N m`). Six damped
+line-search updates reached `alpha=2.194 urad`, but moment closure remained
+off by `30.82 uN m` and local mass balance deteriorated to `3.61e-5`
+(required `1e-10`). Accurate Krylov residuals and the measured zero-root
+Schur indicator do not point to a singular bordered system; the evidence
+continues to implicate positivity/active-set globalization. No intermediate
+root was accepted, no lower target was attempted, and the partial run was
+preserved under ignored results. Treat the response as discrete endpoint
+qualification only; do not infer a continuous branch or implement external
+angular stiffness yet. Detailed iterate diagnostics are in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md) and
+[`PHYSICS.md`](PHYSICS.md). The unresolved rolling-direction pressure spike
+remains separate from this gate.
 
 **Finite-body reference milestone:** a bounded CPU 3-D sparse tetrahedral
 operator and frozen-pressure comparison have now been implemented for the
@@ -360,8 +369,11 @@ Replace the optimized broad-wrap pressure surrogate with that measured or
 specified support condition and independently verify displacement before
 considering `C_total=C_halfspace+Delta_C_finite`. Preserve the production
 half-space backend until this gate passes. External angular-stiffness coupling
-remains deferred: the intermediate moment target is still unaccepted, and
-structural stiffness/rest-angle data are not specified.
+remains deferred: the intermediate moment branch is still unaccepted, and
+structural stiffness/rest-angle data are not specified. The next solver
+investigation should target feasible pressure active-set/globalization
+behavior and preserve the strict local-mass gate; do not use unaccepted
+iterates as continuation seeds.
 
 The compliance interface supports dense `MatrixCompliance` for small validated
 operators (capped at 1024 pressure cells), and matrix-free `RankOneCompliance`

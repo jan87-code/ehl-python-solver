@@ -755,6 +755,49 @@ different treatment of the nonlinear mass/pressure-support coupling. A
 specific reformulation is not yet demonstrated; the qualified moment roots
 remain only the zero and endpoint targets.
 
+#### Nested prescribed-tilt moment-control attempt (2026-12-16)
+
+The accepted 769x577 zero-tilt root and prescribed `+0.5 mrad` root were
+reused. Their moments were independently recomputed on CPU with the existing
+`Mx=-integral(y*p dA)` convention as `1.73028e-18 N m` and
+`+0.0027441305566574 N m`. For the previously stalled 50%-moment target,
+`M_target=+0.0013720652783287 N m`, one inner force-controlled solve was
+started at prescribed `alpha=+0.25 mrad`. The alpha-distance tie was seeded
+from the accepted `+0.5 mrad` state using the existing same-physics transfer;
+the transferred seed passed strict field feasibility. The existing 769x577
+hybrid CUDA float64 / CPU SuperLU runner, its 30-correction bound, and all
+original root gates were retained.
+
+The user stopped the run because of system-memory pressure. Fourteen
+line-search corrections had been accepted as Newton iterates and saved as
+`checkpoint_001` through `checkpoint_014`; these are not an accepted EHL
+root. The next correction reached a Krylov true relative residual of
+`9.89e-14` and was in nonlinear line search when stopped. Elapsed wall time
+was about 91 minutes. At the last resource snapshot the Python process used
+about 26.6 GB resident and 49.7 GB private memory, with 4.6 GB system RAM
+free; the final solver report and full independent root audit had not been
+written. The preserved run is under
+[`../results/finite_roller_nested_moment_20261216_1515/C_plus_000250urad_769x577/`](../results/finite_roller_nested_moment_20261216_1515/C_plus_000250urad_769x577/).
+
+Do not evaluate `Mx` from any of these intermediate checkpoints. Because the
+midpoint force-controlled solve did not reach the existing final acceptance
+gates, it supplies no valid interior moment-function value and no nested
+moment root. No Brent evaluation was launched. The accepted endpoints
+algebraically bracket the half-moment target, but the nested experiment has
+not established the inner response between them. The interruption is a
+resource stop, not a demonstrated nonlinear failure: it does not show that
+the prescribed-tilt inner solver fails, nor does it validate or invalidate the
+simultaneous bordered formulation. No comparison of an accepted nested
+interior field with the simultaneous solver is possible. The observed runtime
+is incomplete and is not a matched performance comparison with the accepted
+simultaneous endpoints.
+
+If resumed, continue the same `alpha=+0.25 mrad` inner solve from its latest
+saved state only as an initial guess, with adequate memory headroom and the
+same equations and gates. Compute its outer moment value only after the
+solver and independent CPU audits accept the root; only then may a bounded
+bracketed scalar solve use it.
+
 Dry-contact solvers optionally accept `ContactCompliance` with grid shape,
 spacing, backend, a pressure-to-displacement callable and a safe L2 operator
 norm bound in m/Pa. The compliance must be linear, self-adjoint and

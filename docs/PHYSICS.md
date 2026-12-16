@@ -639,6 +639,27 @@ damping or this block trust model is not justified; investigate the
 nonlinear mass residual and evolving pressure support before another solver
 attempt. The intermediate target remains unqualified.
 
+#### Nested prescribed-tilt follow-up (2026-12-16)
+
+The accepted 769x577 zero and `+0.5 mrad` roots were reused, and their
+physical contact moments were independently recomputed as approximately zero
+and `+0.0027441305566574 N m`. A single prescribed `+0.25 mrad` force-control
+solve was seeded from the accepted positive endpoint for the 50%-moment
+target. The hybrid CUDA/CPU SuperLU solve was stopped at the user's request
+for resource headroom after about 91 minutes and 14 accepted Newton updates.
+It had not passed the final inner EHL gates or written its final independent
+CPU audit. Its checkpoints are intermediate iterates only; do not use them
+for moment interpolation. No Brent evaluations or nested root were completed.
+
+This is inconclusive about numerical inner-solver failure: the run was
+resource-interrupted, not rejected by a final nonlinear gate. The observed
+process memory reached about 26.6 GB resident / 49.7 GB private with 4.6 GB
+system RAM free. Keep the existing endpoints as the only qualified roots.
+Before resuming, ensure adequate memory; retain the same force-controlled
+equations, full acceptance gates and CPU audit, then evaluate `Mx` only for an
+accepted prescribed-tilt root. The detailed stop point is recorded in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
 The compliance interface is now matrix-ready for a supplied dense operator:
 `MatrixCompliance` validates shape, symmetry and positive semidefiniteness.
 Dense validation is limited to 1024 pressure cells and does not scale to the

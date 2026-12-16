@@ -413,6 +413,26 @@ further scalar damping nor this block trust model resolves the nonlinear
 mass/pressure-support response. Keep intermediate moments unqualified and
 investigate that residual/support coupling before another solver attempt.
 
+**Nested prescribed-tilt moment follow-up:** reused the accepted 769x577
+zero and `+0.5 mrad` roots and independently recomputed
+`Mx=1.73e-18 / 0.0027441305566574 N m`. One force-controlled
+`+0.25 mrad` inner solve, seeded from the accepted positive endpoint, was
+started for the 50%-moment target. The user stopped it for low system-memory
+headroom after about 91 minutes, 14 accepted Newton corrections and
+`checkpoint_014`; its next correction had reached a `9.89e-14` Krylov true
+relative residual and was in line search. The final force/mass/JFO/film/
+elasticity root acceptance checks and final independent CPU audit were not
+completed, so there is no accepted interior `Mx(alpha)` sample and no Brent
+solve. Never use these checkpoints as moment-function values. The run is
+inconclusive about whether the prescribed-
+tilt inner solver can converge; it was stopped for resources, not numerical
+failure. At the last resource snapshot the process used about 26.6 GB resident
+and 49.7 GB private memory, with 4.6 GB system RAM free. Preserve only the
+accepted zero and endpoint roots as qualified. A future retry needs
+sufficient memory and must finish the same inner solve and its independent
+gates before any bracketed scalar moment iteration. Details:
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
 **Finite-body reference milestone:** a bounded CPU 3-D sparse tetrahedral
 operator and frozen-pressure comparison have now been implemented for the
 100 N, `+0.5 mrad` roller case. The assumed solid-cylinder model, conservative

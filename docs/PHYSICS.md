@@ -548,6 +548,30 @@ comparisons and audits are in
 [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md). Keep intermediate moment roots
 unqualified.
 
+#### Scale-aware filter outcome (2026-12-16)
+
+The revised `mass_filter_progress` replay on the saved checkpoint-005
+direction selected `alpha=0.0180016`, improving local mass, global mass and
+moment residual magnitude simultaneously, with no JFO branch changes and
+feasible pressure, theta and film. This justified one bounded solve from the
+accepted zero-moment root, but did not establish solve robustness. The solve
+accepted one very small step (`alpha=0.00184675`) and then exhausted its
+bounded recovery models. Its best state had relative local/global mass
+balance `9.64063e-9 / 8.06533e-12`, force-relative error `2.22e-16`, minimum
+film `351.877 nm`, complementarity `4.79e-27`, and normalized moment residual
+`-8.56026e-4`. Local mass remained about 96x above the unchanged `1e-10`
+final gate and moment remained about 4,280x above its `2e-7` gate; moment
+error improved only 0.18% from the seed. No independent elasticity audit or
+root acceptance applies to this rejected state.
+
+The filter is therefore a useful local replay improvement, not a solution to
+intermediate-moment convergence. Stop continuation here. A materially
+different Newton direction or bounded trust-region treatment is justified
+for a future investigation; further step damping is not. Preserve the
+Armijo default, equations, JVP, Krylov tolerances and final acceptance gates.
+Detailed trial comparisons are in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
 A subsequent finite-difference sweep reused the saved 769x577 states and
 compared the CPU one-sided derivative, guide-frozen matrix-free product and
 CUDA JVP by residual block. The h0-only mass derivative converged with
@@ -560,9 +584,10 @@ localized around switched cells, indicating finite-step nonlinear
 deterioration rather than an incorrect local JVP. The latest saved correction
 could reduce both mass and moment residual blocks at one-quarter of its
 accepted step, although its full accepted step improved moment while
-worsening mass. No active-set/semismooth correction or further intermediate
-solve is justified yet; the target remains unaccepted. Detailed step sweeps
-are recorded in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+worsening mass. No active-set/semismooth correction was justified. The later
+scale-aware filter replay and single bounded solve are recorded above; the
+target remains unaccepted. Detailed step sweeps are recorded in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
 The A-C solves took 328.67, 522.69 and 468.60 s end-to-end, respectively;
 they used 5/8/7 Newton corrections and 253/607/569 GMRES iterations.

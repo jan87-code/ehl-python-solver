@@ -25,6 +25,7 @@ from ehl_solver.limited_newton import (
     LimitedNewtonError,
     LimitedObserverError,
     _mass_filter_line_search,
+    _mass_filter_progress_line_search,
     _moment_path_stagnation,
     _structural_content_pivots,
     fraction_to_boundary,
@@ -498,12 +499,153 @@ def test_mass_filter_rejects_moment_only_progress_and_has_bounded_trials(monkeyp
     assert all(not item["accepted"] for item in history)
 
 
+def test_progress_filter_refines_largest_simultaneous_mass_moment_descent(monkeypatch):
+    import ehl_solver.limited_newton as module
+
+    current_audit = {
+        "mass": {
+            "relative_local_balance": 2e-5,
+            "relative_global_balance": 1e-5,
+            "maximum_complementarity": 2e-8,
+        },
+        "force_relative_error": 0.0,
+        "normalized_moment_residual": -1.0,
+    }
+
+    def trial_audit(_probe, state):
+        alpha = state[0]
+        if alpha <= 0.4:
+            local = 2e-5 * (1 - 0.1 * alpha)
+            global_balance = 1e-5 * (1 - 0.1 * alpha)
+        else:
+            local = 2e-5 * (1 + 0.1 * (alpha - 0.4))
+            global_balance = 1e-5 * (1 + 0.1 * (alpha - 0.4))
+        return {
+            "mass": {
+                "relative_local_balance": local,
+                "relative_global_balance": global_balance,
+                "maximum_complementarity": 2e-8 * (1 + 0.02 * alpha),
+            },
+            "force_relative_error": 0.0,
+            "normalized_moment_residual": -1 + 0.1 * alpha,
+            "minimum_pressure_pa": 0.0,
+            "minimum_theta": 0.5,
+            "maximum_theta": 1.0,
+            "minimum_film_m": 1.0,
+        }
+
+    probe = SimpleNamespace(
+        n=1,
+        size=4,
+        moment_scale_n_m=0.05,
+        system=SimpleNamespace(
+            problem=SimpleNamespace(pressure_scale_pa=1.0, film_floor_m=0.0)
+        ),
+        feasible=lambda state: True,
+        residual=lambda state: np.array([0.0, 0.0, 0.0, 1.0 - state[0]]),
+    )
+    monkeypatch.setattr(module, "fraction_to_boundary", lambda *args: 1.0)
+    monkeypatch.setattr(module, "audit_limited_state", trial_audit)
+
+    trial, history, _ = _mass_filter_progress_line_search(
+        probe,
+        np.zeros(4),
+        np.array([1.0, 0.0, 0.0, 0.0]),
+        merit=0.5,
+        slope=-1.0,
+        current_audit=current_audit,
+        local_balance_tolerance=1e-10,
+    )
+
+    assert trial is not None
+    assert 0.375 < trial[0] <= 0.4
+    assert len(history) <= module._MASS_FILTER_MAX_TRIALS + (
+        module._MASS_FILTER_PROGRESS_REFINEMENTS
+    )
+    assert all(item["filter_metrics"]["pressure_theta_film_feasible"] for item in history)
+    accepted = history[-1]
+    progress = accepted["filter_metrics"]["relative_progress"]
+    assert progress["relative_local_balance"] > 0
+    assert progress["relative_global_balance"] > 0
+    assert progress["normalized_moment_residual"] > 0
+    assert accepted["filter_metrics"]["relative_local_balance"] > 1e-10
+    assert accepted["armijo_satisfied"]
+    assert accepted["accepted"]
+
+
+def test_progress_filter_uses_bounded_startup_allowances_not_final_root_gates(
+    monkeypatch,
+):
+    import ehl_solver.limited_newton as module
+
+    current_audit = {
+        "mass": {
+            "relative_local_balance": 1e-13,
+            "relative_global_balance": 1e-15,
+            "maximum_complementarity": 0.0,
+        },
+        "force_relative_error": 0.0,
+        "normalized_moment_residual": -0.3,
+    }
+    probe = SimpleNamespace(
+        n=1,
+        size=4,
+        moment_scale_n_m=0.05,
+        system=SimpleNamespace(
+            problem=SimpleNamespace(pressure_scale_pa=1.0, film_floor_m=0.0)
+        ),
+        feasible=lambda state: True,
+        residual=lambda state: np.array([0.0, 0.0, 0.0, 1.0 - state[0]]),
+    )
+    monkeypatch.setattr(module, "fraction_to_boundary", lambda *args: 1.0)
+    monkeypatch.setattr(
+        module,
+        "audit_limited_state",
+        lambda _probe, _state: {
+            "mass": {
+                "relative_local_balance": 5e-9,
+                "relative_global_balance": 5e-9,
+                "maximum_complementarity": 5e-9,
+            },
+            "force_relative_error": 5e-7,
+            "normalized_moment_residual": -0.25,
+            "minimum_pressure_pa": 0.0,
+            "minimum_theta": 0.5,
+            "maximum_theta": 1.0,
+            "minimum_film_m": 1.0,
+        },
+    )
+
+    trial, history, _ = _mass_filter_progress_line_search(
+        probe,
+        np.zeros(4),
+        np.array([1.0, 0.0, 0.0, 0.0]),
+        merit=0.5,
+        slope=-1.0,
+        current_audit=current_audit,
+        local_balance_tolerance=1e-10,
+    )
+
+    assert trial is not None
+    assert history[0]["accepted"]
+    assert history[0]["filter_metrics"]["relative_local_balance"] > 1e-10
+    assert history[0]["filter_metrics"]["force_relative_error"] > 1e-8
+    assert history[0]["filter_metrics"]["maximum_complementarity"] > 1e-10
+    assert np.array_equal(trial, np.array([1.0, 0.0, 0.0, 0.0]))
+
+
 def test_mass_filter_is_opt_in_and_requires_moment_control():
     with pytest.raises(ValueError, match="requires moment control"):
         solve_limited_load(
             PointContactCase(ny=5, nx=7),
             maximum_iterations=0,
             globalization="mass_filter",
+        )
+    with pytest.raises(ValueError, match="requires moment control"):
+        solve_limited_load(
+            PointContactCase(ny=5, nx=7),
+            maximum_iterations=0,
+            globalization="mass_filter_progress",
         )
 
 

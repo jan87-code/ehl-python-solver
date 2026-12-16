@@ -618,6 +618,82 @@ Preserve the next investigation for a mass-preserving useful direction or
 globalization rule before resuming continuation or adding structural
 coupling.
 
+#### Scale-aware mass-filter progress replay (2026-12-16)
+
+The legacy `mass_filter` trial sequence has two restrictive behaviors. On a
+zero-moment seed already below the local-mass tolerance (`1.03e-13` versus
+`1e-10`), its `100x` startup cap is `1e-8`; this rejects larger trials such
+as the saved first-correction step `0.0078125` (`1.89e-7` relative local
+balance), even though intermediate states need not satisfy the final gate.
+At checkpoint 005, where local and global mass were already above tolerance,
+the legacy filter strictly capped them at their current values and searched
+only geometrically. It rejected `alpha=0.0274309` for 1.17%/1.37% local/
+global mass increases, then accepted the next half-step `0.0137155`. It did
+not refine the boundary between those trials.
+
+An opt-in `globalization="mass_filter_progress"` keeps Armijo as the default
+and retains the legacy `mass_filter` unchanged. The new bounded search
+records scale-relative progress `(current-trial)/max(current, tolerance)` for
+local/global mass, force, normalized moment and complementarity. Outside
+their final tolerance, local/global mass and force must not regress beyond
+floating-point slack, moment must improve, and complementarity may regress
+by at most 5% of its current/tolerance scale. When a mass, force or
+complementarity metric starts within its final tolerance, only that metric
+uses the existing bounded `100x` startup allowance; it is not a final root
+gate. Pressure, theta and strict film feasibility remain hard conditions,
+and every accepted trial still satisfies the original directional Armijo
+condition. The method tests at most 12 geometric candidates and up to four
+bounded bisection refinements between the nearest rejected/accepted steps.
+
+The same saved checkpoint-005 direction was replayed on all three methods;
+no Newton or Krylov solve was repeated. The saved direction was reconstructed
+from checkpoint 005 to 006 (`alpha=0.0548618721`). Base relative local/global
+mass were `3.27725e-5`/`2.73692e-8`, normalized moment residual
+`-6.52227e-4`, and force-relative error `2.22e-16`.
+
+| Method | Selected alpha | Relative local mass | Relative global mass | Normalized moment residual | Max complementarity |
+|---|---:|---:|---:|---:|---:|
+| Original Armijo | `0.0548619` | `3.61421e-5` | `3.03670e-8` | `-6.16444e-4` | `1.56919e-9` |
+| Legacy `mass_filter` | `0.0137155` | `3.26429e-5` | `2.72751e-8` | `-6.43281e-4` | `1.45569e-9` |
+| `mass_filter_progress` | `0.0180016` | `3.27339e-5` | `2.73610e-8` | `-6.40486e-4` | `1.46822e-9` |
+
+All three selected trials were pressure/content/film feasible; the revised
+trial had `h_min=351.734 nm`, force-relative error `2.22e-16`, and no JFO
+branch changes. Relative to the base, it improved local mass by `0.118%`,
+global mass by `0.030%`, and moment residual magnitude by `1.80%`; maximum
+complementarity worsened by `3.80%`, within its explicit intermediate
+allowance. This is a 31% larger step and 31% more moment progress than the
+legacy filter while preserving simultaneous local/global mass progress. The
+full Armijo step improved moment by 5.5% but worsened both mass measures by
+about 10%.
+
+The revised replay therefore demonstrates a useful bounded refinement on
+this saved off-tolerance direction, not a general convergence result. Its
+first step from the accepted zero-moment seed uses the bounded startup
+allowance. One solve was then attempted from the accepted zero-moment root,
+with at most four Newton corrections and the existing hybrid CUDA/CPU
+correction path. The filter accepted its first correction at
+`alpha=0.00184675`; the next correction exhausted all bounded recovery models.
+The best state had relative local/global mass balance `9.64063e-9 /
+8.06533e-12`, force-relative error `2.22e-16`, normalized moment residual
+`-8.56026e-4` (`-4.28013e-5 N m`), minimum film `351.877 nm`, and maximum
+complementarity `4.79e-27`. Thus force, global balance, complementarity and
+film feasibility remained acceptable, but local mass missed its unchanged
+`1e-10` gate by about 96x and moment missed its normalized `2e-7` gate by
+about 4,280x. The moment residual magnitude improved only 0.18% from the
+seed (`-8.57541e-4`); this was not a useful equilibrium step. No final
+independent elasticity audit was run because no candidate passed the
+nonlinear acceptance gates.
+
+The revised filter demonstrably improves simultaneous progress on the saved
+checkpoint-005 direction, but that local result did not transfer to a useful
+solve from the zero-moment root. Stop this intermediate-target attempt.
+Further damping or another continuation run is not justified by these data;
+a materially different Newton direction or a bounded trust-region method is
+the next justified investigation. No physical equations, JVP, Krylov
+settings, final gates or Armijo default changed, and no intermediate root is
+accepted.
+
 Dry-contact solvers optionally accept `ContactCompliance` with grid shape,
 spacing, backend, a pressure-to-displacement callable and a safe L2 operator
 norm bound in m/Pa. The compliance must be linear, self-adjoint and

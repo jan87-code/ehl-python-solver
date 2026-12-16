@@ -367,9 +367,28 @@ switches, so an incorrect JVP or a semismooth-row correction is not
 demonstrated. The latest saved Newton direction worsens mass at its accepted
 step but reduces both mass and moment residual blocks at one-quarter step.
 This is not an accepted root and does not qualify repeated damping or a
-continuous branch. Keep the intermediate target unqualified; do not make a
-solver correction or launch another target solve until a mass-preserving
-direction/globalization improvement is supported by further evidence.
+continuous branch. Keep the intermediate target unqualified. The later
+scale-aware filter follow-up below supersedes the hold on one bounded solve,
+but does not alter this qualification boundary.
+
+**Scale-aware filter follow-up:** a bounded progress refinement on the saved
+checkpoint-005 correction selected a step 31% larger than the legacy
+`mass_filter` step while improving local/global mass and moment residuals
+together; it changed no JFO branches and remained field-feasible. One
+four-correction-capped solve was then attempted from the accepted zero-moment
+root with the hybrid CUDA/CPU path. It accepted only one tiny step
+(`alpha=0.00184675`), then exhausted bounded recovery. The best state had
+relative local/global mass balance `9.64e-9 / 8.07e-12`, force error
+`2.22e-16`, complementarity `4.79e-27`, minimum film `351.877 nm`, and
+normalized moment residual `-8.5603e-4`. Local mass missed `1e-10` by about
+96x and moment missed `2e-7` by about 4,280x; moment error improved only
+0.18%. No accepted root or independent final elasticity audit resulted.
+Therefore the filter's improvement is limited to the saved local replay and
+does not qualify the intermediate branch. Stop continuation and structural
+coupling. A different Newton direction or a bounded trust-region method is
+now justified for a future investigation; further damping is not. Detailed
+trial data and limitations are in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
 **Finite-body reference milestone:** a bounded CPU 3-D sparse tetrahedral
 operator and frozen-pressure comparison have now been implemented for the

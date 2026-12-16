@@ -16,9 +16,11 @@ from scipy.sparse.csgraph import maximum_bipartite_matching
 from ehl_solver.cavitating_newton import CavitatingLinearError, solve_cavitating_correction
 from ehl_solver.limited_audit import audit_limited_state
 from ehl_solver.limited_system import (
+    MOMENT_ABSOLUTE_TOLERANCE_N_M,
     MOMENT_ANGLE_SCALE_RAD,
     MOMENT_MAX_ABS_TILT_RAD,
     MOMENT_MAX_ANGLE_STEP_RAD,
+    MOMENT_NORMALIZED_TOLERANCE,
     LimitedLoadLinearization,
     LimitedLoadProbe,
 )
@@ -27,6 +29,9 @@ from ehl_solver.prototype import hertz_guess
 
 _MASS_FILTER_MAX_TRIALS = 12
 _MASS_FILTER_ALLOWANCE_FACTOR = 100.0
+_MASS_FILTER_PROGRESS_REFINEMENTS = 4
+_MASS_FILTER_PROGRESS_COMPLEMENTARITY_ALLOWANCE = 0.05
+_MASS_FILTER_PROGRESS_NUMERIC_SLACK = 32 * np.finfo(np.float64).eps
 _FORCE_RELATIVE_TOLERANCE = 1e-8
 _COMPLEMENTARITY_TOLERANCE = 1e-10
 
@@ -309,6 +314,280 @@ def _mass_filter_line_search(
     return None, trials, bound
 
 
+def _mass_filter_progress_line_search(
+    probe,
+    state,
+    direction,
+    merit,
+    slope,
+    current_audit,
+    local_balance_tolerance,
+):
+    """Refine the largest feasible Armijo step with scale-aware block progress."""
+    trials = []
+    bound = fraction_to_boundary(probe, state, direction)
+    if not np.isfinite(slope) or slope >= 0:
+        return None, trials, bound
+
+    alphas = [1.0]
+    if 0 < bound < 1:
+        alphas.append(bound)
+    alpha = bound if 0 < bound <= 1 else 0.0
+    while alpha > 0 and len(alphas) < _MASS_FILTER_MAX_TRIALS:
+        alpha *= 0.5
+        if alpha not in alphas:
+            alphas.append(alpha)
+
+    current_mass = current_audit["mass"]
+    current_local = current_mass["relative_local_balance"]
+    current_global = current_mass["relative_global_balance"]
+    current_force = abs(current_audit["force_relative_error"])
+    current_moment = abs(current_audit["normalized_moment_residual"])
+    current_complementarity = current_mass["maximum_complementarity"]
+    local_startup = current_local <= local_balance_tolerance
+    global_startup = current_global <= 1e-10
+    force_startup = current_force <= _FORCE_RELATIVE_TOLERANCE
+    complementarity_startup = current_complementarity <= _COMPLEMENTARITY_TOLERANCE
+    local_startup_limit = max(
+        current_local, _MASS_FILTER_ALLOWANCE_FACTOR * local_balance_tolerance
+    )
+    global_startup_limit = max(
+        current_global, _MASS_FILTER_ALLOWANCE_FACTOR * 1e-10
+    )
+    force_startup_limit = max(
+        current_force, _MASS_FILTER_ALLOWANCE_FACTOR * _FORCE_RELATIVE_TOLERANCE
+    )
+    complementarity_startup_limit = max(
+        current_complementarity,
+        _MASS_FILTER_ALLOWANCE_FACTOR * _COMPLEMENTARITY_TOLERANCE,
+    )
+    moment_tolerance = min(
+        MOMENT_NORMALIZED_TOLERANCE,
+        MOMENT_ABSOLUTE_TOLERANCE_N_M / probe.moment_scale_n_m,
+    )
+    scales = {
+        "relative_local_balance": max(current_local, local_balance_tolerance),
+        "relative_global_balance": max(current_global, 1e-10),
+        "force_relative_error": max(current_force, _FORCE_RELATIVE_TOLERANCE),
+        "normalized_moment_residual": max(current_moment, moment_tolerance),
+        "maximum_complementarity": max(
+            current_complementarity, _COMPLEMENTARITY_TOLERANCE
+        ),
+    }
+
+    def evaluate(alpha, index, *, refinement=False):
+        trial = state + alpha * direction
+        metrics = {"pressure_theta_film_feasible": False}
+        reasons = []
+        value = None
+        armijo = False
+        try:
+            feasible = bool(probe.feasible(trial))
+            if not feasible:
+                reasons.append("pressure/content/film infeasible")
+            else:
+                residual = probe.residual(trial)
+                trial_audit = audit_limited_state(probe, trial)
+                mass = trial_audit["mass"]
+                problem = probe.system.problem
+                pressure_feasible = (
+                    np.isfinite(trial_audit["minimum_pressure_pa"])
+                    and trial_audit["minimum_pressure_pa"]
+                    >= -1e-10 * problem.pressure_scale_pa
+                )
+                theta_feasible = (
+                    np.isfinite(trial_audit["minimum_theta"])
+                    and np.isfinite(trial_audit["maximum_theta"])
+                    and trial_audit["minimum_theta"] >= -1e-10
+                    and trial_audit["maximum_theta"] <= 1 + 1e-10
+                )
+                film_feasible = (
+                    np.isfinite(trial_audit["minimum_film_m"])
+                    and trial_audit["minimum_film_m"] > problem.film_floor_m
+                )
+                trial_moment = abs(trial_audit["normalized_moment_residual"])
+                progress = {
+                    "relative_local_balance": (
+                        current_local - mass["relative_local_balance"]
+                    )
+                    / scales["relative_local_balance"],
+                    "relative_global_balance": (
+                        current_global - mass["relative_global_balance"]
+                    )
+                    / scales["relative_global_balance"],
+                    "force_relative_error": (
+                        current_force - abs(trial_audit["force_relative_error"])
+                    )
+                    / scales["force_relative_error"],
+                    "normalized_moment_residual": (
+                        current_moment - trial_moment
+                    )
+                    / scales["normalized_moment_residual"],
+                    "maximum_complementarity": (
+                        current_complementarity - mass["maximum_complementarity"]
+                    )
+                    / scales["maximum_complementarity"],
+                }
+                metrics = {
+                    "pressure_theta_film_feasible": bool(
+                        feasible
+                        and pressure_feasible
+                        and theta_feasible
+                        and film_feasible
+                    ),
+                    "pressure_feasible": bool(pressure_feasible),
+                    "theta_feasible": bool(theta_feasible),
+                    "film_feasible": bool(film_feasible),
+                    "minimum_pressure_pa": trial_audit["minimum_pressure_pa"],
+                    "minimum_theta": trial_audit["minimum_theta"],
+                    "maximum_theta": trial_audit["maximum_theta"],
+                    "minimum_film_m": trial_audit["minimum_film_m"],
+                    "relative_local_balance": mass["relative_local_balance"],
+                    "relative_global_balance": mass["relative_global_balance"],
+                    "force_relative_error": trial_audit["force_relative_error"],
+                    "normalized_moment_residual": (
+                        trial_audit["normalized_moment_residual"]
+                    ),
+                    "maximum_complementarity": mass["maximum_complementarity"],
+                    "relative_progress": progress,
+                    "progress_scales": scales.copy(),
+                    "startup_mass_limits": {
+                        "relative_local_balance": local_startup_limit,
+                        "relative_global_balance": global_startup_limit,
+                        "force_relative_error": force_startup_limit,
+                        "maximum_complementarity": complementarity_startup_limit,
+                    },
+                    "mass_residual_l2": float(np.linalg.norm(residual[: probe.n])),
+                    "complementarity_residual_linf": float(
+                        np.max(abs(residual[probe.n : 2 * probe.n]))
+                    ),
+                    "complementarity_branch_changes": int(
+                        np.count_nonzero(
+                            (state[: probe.n] >= state[probe.n : 2 * probe.n])
+                            != (trial[: probe.n] >= trial[probe.n : 2 * probe.n])
+                        )
+                    ),
+                }
+                base_support = state[: probe.n] > 0.01 * np.max(state[: probe.n])
+                trial_support = trial[: probe.n] > 0.01 * np.max(trial[: probe.n])
+                metrics["pressure_support_cells_changed"] = int(
+                    np.count_nonzero(base_support != trial_support)
+                )
+                value = float(residual @ residual / (2 * probe.size))
+
+                if local_startup:
+                    if mass["relative_local_balance"] > local_startup_limit:
+                        reasons.append("relative_local_balance exceeds startup allowance")
+                elif progress["relative_local_balance"] < -_MASS_FILTER_PROGRESS_NUMERIC_SLACK:
+                    reasons.append("relative_local_balance did not make progress")
+                if global_startup:
+                    if mass["relative_global_balance"] > global_startup_limit:
+                        reasons.append("relative_global_balance exceeds startup allowance")
+                elif progress["relative_global_balance"] < -_MASS_FILTER_PROGRESS_NUMERIC_SLACK:
+                    reasons.append("relative_global_balance did not make progress")
+                trial_force = abs(trial_audit["force_relative_error"])
+                if force_startup:
+                    if trial_force > force_startup_limit:
+                        reasons.append("force_relative_error exceeds startup allowance")
+                elif progress["force_relative_error"] < -_MASS_FILTER_PROGRESS_NUMERIC_SLACK:
+                    reasons.append("force_relative_error did not make progress")
+                if current_moment > moment_tolerance:
+                    if progress["normalized_moment_residual"] <= 0:
+                        reasons.append("normalized_moment_residual did not improve")
+                elif (
+                    progress["normalized_moment_residual"]
+                    < -_MASS_FILTER_PROGRESS_NUMERIC_SLACK
+                ):
+                    reasons.append("normalized_moment_residual worsened")
+                if complementarity_startup:
+                    if (
+                        mass["maximum_complementarity"]
+                        > complementarity_startup_limit
+                    ):
+                        reasons.append(
+                            "maximum_complementarity exceeds startup allowance"
+                        )
+                elif progress["maximum_complementarity"] < (
+                    -_MASS_FILTER_PROGRESS_COMPLEMENTARITY_ALLOWANCE
+                ):
+                    reasons.append("maximum_complementarity worsened beyond 5%")
+                scalar_metrics = (
+                    mass["relative_local_balance"],
+                    mass["relative_global_balance"],
+                    mass["maximum_complementarity"],
+                    trial_audit["force_relative_error"],
+                    trial_audit["normalized_moment_residual"],
+                    *progress.values(),
+                )
+                if not np.isfinite(scalar_metrics).all():
+                    reasons.append("nonfinite scale-aware progress metric")
+                if not metrics["pressure_theta_film_feasible"]:
+                    reasons.append("pressure/theta/film feasibility failed")
+                armijo = bool(
+                    np.isfinite(value)
+                    and value <= merit + 1e-4 * alpha * slope
+                    and value < merit
+                    and not np.array_equal(state, trial)
+                )
+                if not armijo:
+                    reasons.append("Armijo/no resolved progress")
+        except (ValueError, FloatingPointError, OverflowError) as exc:
+            reasons.append(
+                f"nonfinite/overflow trial audit: {type(exc).__name__}: {exc}"
+            )
+
+        accepted = bool(not reasons and armijo)
+        if refinement:
+            stage = "relative_progress_refinement"
+        elif index == 0:
+            stage = "full"
+        elif alpha == bound:
+            stage = "fraction_to_boundary"
+        else:
+            stage = "relative_progress_backtrack"
+        entry = dict(
+            stage=stage,
+            alpha=alpha,
+            merit=value,
+            accepted=accepted,
+            reason="; ".join(reasons) if reasons else "scale-aware progress candidate",
+            armijo_satisfied=bool(armijo),
+            filter_metrics=metrics,
+        )
+        return trial, entry
+
+    best_trial = None
+    best_entry = None
+    rejected_alpha = None
+    for index, alpha in enumerate(alphas):
+        trial, entry = evaluate(alpha, index)
+        trials.append(entry)
+        if entry["accepted"]:
+            best_trial, best_entry = trial, entry
+            break
+        rejected_alpha = alpha
+
+    if best_trial is None:
+        return None, trials, bound
+
+    lower_alpha = best_entry["alpha"]
+    upper_alpha = rejected_alpha
+    for _index in range(_MASS_FILTER_PROGRESS_REFINEMENTS):
+        if upper_alpha is None or upper_alpha <= lower_alpha:
+            break
+        alpha = 0.5 * (lower_alpha + upper_alpha)
+        trial, entry = evaluate(alpha, len(trials), refinement=True)
+        trials.append(entry)
+        if entry["accepted"]:
+            lower_alpha = alpha
+            best_trial, best_entry = trial, entry
+        else:
+            upper_alpha = alpha
+
+    best_entry["reason"] = "scale-aware mass-filtered Armijo candidate"
+    return best_trial, trials, bound
+
+
 def _structural_content_pivots(model, full):
     """Recovery constraints for unmatched free-content columns; no state change."""
     matrix = model.frozen_matrix(model.state)
@@ -364,8 +643,9 @@ def solve_limited_load(
 
     At most 30 corrections, 8 frozen models/correction, 10 GMRES cycles
     with a restart length from 1 to 60 and 24 default line-search trials.
-    The opt-in ``mass_filter`` globalization uses at most 12 trials and limits
-    mass, force, and complementarity growth without changing final root gates.
+    The opt-in ``mass_filter`` globalization uses at most 12 trials. The
+    ``mass_filter_progress`` experiment adds bounded scale-aware refinement;
+    neither changes final root gates.
     Original min/force residuals and the true one-sided derivative govern all nonlinear merit
     checks, even when a recovery model selects different complementary rows.
     An optional correction callback replaces only the linear solve; its
@@ -397,7 +677,7 @@ def solve_limited_load(
         or not np.isfinite(moment_stagnation_minimum_improvement)
         or not 0 <= moment_stagnation_minimum_improvement < 1
         or type(active_recovery) is not bool
-        or globalization not in ("armijo", "mass_filter")
+        or globalization not in ("armijo", "mass_filter", "mass_filter_progress")
         or preconditioner not in ("material", "local")
         or (state_observer is not None and not callable(state_observer))
         or (diagnostic_observer is not None and not callable(diagnostic_observer))
@@ -412,7 +692,7 @@ def solve_limited_load(
         moment_target_n_m=moment_target_n_m,
         angle_scale_rad=angle_scale_rad,
     )
-    if globalization == "mass_filter" and not probe.moment_control:
+    if globalization in ("mass_filter", "mass_filter_progress") and not probe.moment_control:
         raise ValueError("Mass-filter globalization requires moment control")
     if intermediate_stagnation_check and not 0 < probe.transport_fraction < 1:
         raise ValueError("Stagnation rejection is only valid for intermediate transport stages")
@@ -725,6 +1005,16 @@ def solve_limited_load(
                         audit,
                         local_balance_tolerance,
                     )
+                elif globalization == "mass_filter_progress":
+                    trial, trials, bound = _mass_filter_progress_line_search(
+                        probe,
+                        state,
+                        direction,
+                        merit,
+                        slope,
+                        audit,
+                        local_balance_tolerance,
+                    )
                 else:
                     trial, trials, bound = _line_search(
                         probe, state, direction, merit, slope
@@ -783,7 +1073,9 @@ def solve_limited_load(
             candidate.update(
                 accepted=True,
                 reason=(
-                    "Accepted best mass-filtered directional Armijo trial"
+                    "Accepted best scale-aware mass-filtered Armijo trial"
+                    if globalization == "mass_filter_progress"
+                    else "Accepted best mass-filtered directional Armijo trial"
                     if globalization == "mass_filter"
                     else "Accepted best feasible directional Armijo trial"
                 ),

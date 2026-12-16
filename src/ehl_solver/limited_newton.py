@@ -25,6 +25,11 @@ from ehl_solver.limited_system import (
 from ehl_solver.property_load_newton import _content_bound_blockers
 from ehl_solver.prototype import hertz_guess
 
+_MASS_FILTER_MAX_TRIALS = 12
+_MASS_FILTER_ALLOWANCE_FACTOR = 100.0
+_FORCE_RELATIVE_TOLERANCE = 1e-8
+_COMPLEMENTARITY_TOLERANCE = 1e-10
+
 
 @dataclass(frozen=True)
 class LimitedNewtonResult:
@@ -127,6 +132,183 @@ def _line_search(probe, state, direction, merit, slope):
     return None, trials, bound
 
 
+def _mass_filter_limits(current_audit, local_balance_tolerance):
+    mass = current_audit["mass"]
+    return {
+        "relative_local_balance": max(
+            _MASS_FILTER_ALLOWANCE_FACTOR * local_balance_tolerance,
+            mass["relative_local_balance"],
+        ),
+        "relative_global_balance": max(
+            _MASS_FILTER_ALLOWANCE_FACTOR * 1e-10,
+            mass["relative_global_balance"],
+        ),
+        "force_relative_error": max(
+            _MASS_FILTER_ALLOWANCE_FACTOR * _FORCE_RELATIVE_TOLERANCE,
+            abs(current_audit["force_relative_error"]),
+        ),
+        "maximum_complementarity": max(
+            _MASS_FILTER_ALLOWANCE_FACTOR * _COMPLEMENTARITY_TOLERANCE,
+            mass["maximum_complementarity"],
+        ),
+    }
+
+
+def _mass_filter_rejection_reasons(metrics, limits):
+    reasons = []
+    for key in (
+        "relative_local_balance",
+        "relative_global_balance",
+        "force_relative_error",
+        "maximum_complementarity",
+    ):
+        value = abs(metrics[key]) if key == "force_relative_error" else metrics[key]
+        limit = limits[key]
+        if not np.isfinite(value) or value > limit:
+            reasons.append(f"{key}={value:.3e} exceeds filter bound {limit:.3e}")
+    return reasons
+
+
+def _mass_filter_line_search(
+    probe,
+    state,
+    direction,
+    merit,
+    slope,
+    current_audit,
+    local_balance_tolerance,
+):
+    """Bounded Armijo search with separate mass, force, and JFO safeguards."""
+    trials = []
+    bound = fraction_to_boundary(probe, state, direction)
+    if not np.isfinite(slope) or slope >= 0:
+        return None, trials, bound
+
+    alphas = [1.0]
+    if 0 < bound < 1:
+        alphas.append(bound)
+    alpha = bound if 0 < bound <= 1 else 0.0
+    while alpha > 0 and len(alphas) < _MASS_FILTER_MAX_TRIALS:
+        alpha *= 0.5
+        if alpha not in alphas:
+            alphas.append(alpha)
+
+    limits = _mass_filter_limits(current_audit, local_balance_tolerance)
+    for index, alpha in enumerate(alphas):
+        trial = state + alpha * direction
+        value = None
+        metrics = {"pressure_theta_film_feasible": False}
+        reasons = []
+        try:
+            feasible = bool(probe.feasible(trial))
+            if not feasible:
+                reasons.append("pressure/content/film infeasible")
+            else:
+                residual = probe.residual(trial)
+                trial_audit = audit_limited_state(probe, trial)
+                mass = trial_audit["mass"]
+                problem = probe.system.problem
+                pressure_feasible = (
+                    np.isfinite(trial_audit["minimum_pressure_pa"])
+                    and trial_audit["minimum_pressure_pa"]
+                    >= -1e-10 * problem.pressure_scale_pa
+                )
+                theta_feasible = (
+                    np.isfinite(trial_audit["minimum_theta"])
+                    and np.isfinite(trial_audit["maximum_theta"])
+                    and trial_audit["minimum_theta"] >= -1e-10
+                    and trial_audit["maximum_theta"] <= 1 + 1e-10
+                )
+                film_feasible = (
+                    np.isfinite(trial_audit["minimum_film_m"])
+                    and trial_audit["minimum_film_m"] > problem.film_floor_m
+                )
+                metrics = {
+                    "pressure_theta_film_feasible": bool(
+                        feasible
+                        and pressure_feasible
+                        and theta_feasible
+                        and film_feasible
+                    ),
+                    "pressure_feasible": bool(pressure_feasible),
+                    "theta_feasible": bool(theta_feasible),
+                    "film_feasible": bool(film_feasible),
+                    "minimum_pressure_pa": trial_audit["minimum_pressure_pa"],
+                    "minimum_theta": trial_audit["minimum_theta"],
+                    "maximum_theta": trial_audit["maximum_theta"],
+                    "minimum_film_m": trial_audit["minimum_film_m"],
+                    "relative_local_balance": mass["relative_local_balance"],
+                    "relative_global_balance": mass["relative_global_balance"],
+                    "force_relative_error": trial_audit["force_relative_error"],
+                    "normalized_moment_residual": (
+                        trial_audit["normalized_moment_residual"]
+                    ),
+                    "maximum_complementarity": mass["maximum_complementarity"],
+                    "mass_residual_l2": float(np.linalg.norm(residual[: probe.n])),
+                    "complementarity_residual_linf": float(
+                        np.max(abs(residual[probe.n : 2 * probe.n]))
+                    ),
+                    "complementarity_branch_changes": int(
+                        np.count_nonzero(
+                            (state[: probe.n] >= state[probe.n : 2 * probe.n])
+                            != (trial[: probe.n] >= trial[probe.n : 2 * probe.n])
+                        )
+                    ),
+                }
+                base_support = state[: probe.n] > 0.01 * np.max(state[: probe.n])
+                trial_support = trial[: probe.n] > 0.01 * np.max(trial[: probe.n])
+                metrics.update(
+                    pressure_support_cells_before=int(np.count_nonzero(base_support)),
+                    pressure_support_cells_after=int(np.count_nonzero(trial_support)),
+                    pressure_support_cells_changed=int(
+                        np.count_nonzero(base_support != trial_support)
+                    ),
+                )
+                value = float(residual @ residual / (2 * probe.size))
+                reasons.extend(_mass_filter_rejection_reasons(metrics, limits))
+                if not metrics["pressure_theta_film_feasible"]:
+                    reasons.append("pressure/theta/film feasibility failed")
+                armijo = bool(
+                    np.isfinite(value)
+                    and value <= merit + 1e-4 * alpha * slope
+                    and value < merit
+                    and not np.array_equal(state, trial)
+                )
+                if not armijo:
+                    reasons.append("Armijo/no resolved progress")
+        except (ValueError, FloatingPointError, OverflowError) as exc:
+            reasons.append(
+                f"nonfinite/overflow trial audit: {type(exc).__name__}: {exc}"
+            )
+            armijo = False
+        else:
+            if not feasible:
+                armijo = False
+
+        accepted = bool(not reasons and armijo)
+        if index == 0:
+            stage = "full"
+        elif alpha == bound:
+            stage = "fraction_to_boundary"
+        else:
+            stage = "filter_backtrack"
+        entry = dict(
+            stage=stage,
+            alpha=alpha,
+            merit=value,
+            accepted=False,
+            reason="; ".join(reasons) if reasons else "mass-filtered Armijo candidate",
+            armijo_satisfied=bool(armijo),
+            filter_metrics=metrics,
+            filter_limits=limits.copy(),
+        )
+        trials.append(entry)
+        if accepted:
+            entry["reason"] = "mass-filtered directional Armijo candidate"
+            return trial, trials, bound
+    return None, trials, bound
+
+
 def _structural_content_pivots(model, full):
     """Recovery constraints for unmatched free-content columns; no state change."""
     matrix = model.frozen_matrix(model.state)
@@ -173,6 +355,7 @@ def solve_limited_load(
     local_balance_tolerance=1e-10,
     intermediate_stagnation_check=False,
     moment_target_n_m=None,
+    globalization="armijo",
     angle_scale_rad=MOMENT_ANGLE_SCALE_RAD,
     moment_stagnation_window=None,
     moment_stagnation_minimum_improvement=0.02,
@@ -180,7 +363,9 @@ def solve_limited_load(
     """Experimental bounded solve from an explicitly unaccepted ND guess.
 
     At most 30 corrections, 8 frozen models/correction, 10 GMRES cycles
-    with a restart length from 1 to 60 and 24 full/affine line-search trials.
+    with a restart length from 1 to 60 and 24 default line-search trials.
+    The opt-in ``mass_filter`` globalization uses at most 12 trials and limits
+    mass, force, and complementarity growth without changing final root gates.
     Original min/force residuals and the true one-sided derivative govern all nonlinear merit
     checks, even when a recovery model selects different complementary rows.
     An optional correction callback replaces only the linear solve; its
@@ -212,6 +397,7 @@ def solve_limited_load(
         or not np.isfinite(moment_stagnation_minimum_improvement)
         or not 0 <= moment_stagnation_minimum_improvement < 1
         or type(active_recovery) is not bool
+        or globalization not in ("armijo", "mass_filter")
         or preconditioner not in ("material", "local")
         or (state_observer is not None and not callable(state_observer))
         or (diagnostic_observer is not None and not callable(diagnostic_observer))
@@ -226,6 +412,8 @@ def solve_limited_load(
         moment_target_n_m=moment_target_n_m,
         angle_scale_rad=angle_scale_rad,
     )
+    if globalization == "mass_filter" and not probe.moment_control:
+        raise ValueError("Mass-filter globalization requires moment control")
     if intermediate_stagnation_check and not 0 < probe.transport_fraction < 1:
         raise ValueError("Stagnation rejection is only valid for intermediate transport stages")
     if moment_stagnation_window is not None and not probe.moment_control:
@@ -348,6 +536,7 @@ def solve_limited_load(
             merit = float(residual @ residual / (2 * probe.size))
             record = dict(
                 iteration=iteration,
+                globalization=globalization,
                 merit=merit,
                 nonlinear_residual_l2=float(np.linalg.norm(residual)),
                 nonlinear_residual_linf=float(np.max(abs(residual))),
@@ -526,7 +715,20 @@ def solve_limited_load(
                     "line_search_trials", iteration, recovery=recovery, emit=False
                 )
                 entry["slope"] = slope
-                trial, trials, bound = _line_search(probe, state, direction, merit, slope)
+                if globalization == "mass_filter":
+                    trial, trials, bound = _mass_filter_line_search(
+                        probe,
+                        state,
+                        direction,
+                        merit,
+                        slope,
+                        audit,
+                        local_balance_tolerance,
+                    )
+                else:
+                    trial, trials, bound = _line_search(
+                        probe, state, direction, merit, slope
+                    )
                 entry.update(trials=trials, fraction_to_boundary=bound)
                 report_heartbeat("active_set_recovery", iteration, recovery=recovery, emit=False)
                 predicted = state + direction
@@ -579,7 +781,12 @@ def solve_limited_load(
                 raise RuntimeError("All bounded limited/active recovery models exhausted")
             trial, entry, candidate = best
             candidate.update(
-                accepted=True, reason="Accepted best feasible directional Armijo trial"
+                accepted=True,
+                reason=(
+                    "Accepted best mass-filtered directional Armijo trial"
+                    if globalization == "mass_filter"
+                    else "Accepted best feasible directional Armijo trial"
+                ),
             )
             record["accepted_recovery"] = entry["recovery"]
             record["accepted_alpha"] = candidate["alpha"]

@@ -527,10 +527,25 @@ Independent CPU mass audits measured relative local balance of `1.03e-13` at
 the seed, `1.89e-7` at step `0.0078125`, and `1.24e-5` at the selected step;
 the smallest tested fraction misses the unchanged `1e-10` gate by about
 1,900x. No smaller fraction was evaluated, and no globalization change is
-justified by these data. No equations or gates were changed. The branch-aware
-globalization blocker and complete replay evidence are in
+justified by those original-method data.
+
+An opt-in moment-only `mass_filter` line search has since been tested; the
+existing Armijo method remains the default. It keeps the same directional
+Armijo condition and feasibility checks, adds separate local/global mass,
+force, moment, JFO and field-feasibility diagnostics, and limits the search to
+12 trials. Its intermediate caps are `max(current,100x final tolerance)`, so
+the final acceptance gates are unchanged. Replaying the saved correction
+selected `alpha=0.00176644` instead of `0.0625`, lowering relative local mass
+from the original `1.238e-5` to `9.636e-9`; moment progress was correspondingly
+small. A four-correction solve from the accepted zero-moment root remained
+unaccepted: local balance reached `9.986e-9`, but normalized moment residual
+was still `-8.50665e-4`. Accepted steps fell to about `8e-5` and moment error
+improved by only 0.23%. The filter therefore blocks severe deterioration but
+does not produce a useful equilibrium path. The current bordered Newton /
+active-set direction needs modification; do not extend continuation or add
+structural coupling. Full trial comparisons and audits are in
 [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md). Keep intermediate moment roots
-unqualified and do not start structural coupling.
+unqualified.
 
 The A-C solves took 328.67, 522.69 and 468.60 s end-to-end, respectively;
 they used 5/8/7 Newton corrections and 253/607/569 GMRES iterations.

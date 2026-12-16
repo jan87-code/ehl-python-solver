@@ -24,6 +24,7 @@ from ehl_solver.limited_continuation import (
 from ehl_solver.limited_newton import (
     LimitedNewtonError,
     LimitedObserverError,
+    _mass_filter_line_search,
     _moment_path_stagnation,
     _structural_content_pivots,
     fraction_to_boundary,
@@ -369,6 +370,141 @@ def test_intermediate_stagnation_rejects_only_above_gate_slow_progress(
 def test_solver_budgets_and_fraction_are_enforced(options):
     with pytest.raises(ValueError):
         solve_limited_load(PointContactCase(), **options)
+
+
+def test_mass_filter_accepts_bounded_intermediate_errors_without_relaxing_root_gates(
+    monkeypatch,
+):
+    import ehl_solver.limited_newton as module
+
+    current_audit = {
+        "mass": {
+            "relative_local_balance": 1e-13,
+            "relative_global_balance": 1e-15,
+            "maximum_complementarity": 0.0,
+        },
+        "force_relative_error": 0.0,
+    }
+    probe = SimpleNamespace(
+        n=1,
+        size=4,
+        system=SimpleNamespace(
+            problem=SimpleNamespace(pressure_scale_pa=1.0, film_floor_m=0.0)
+        ),
+        feasible=lambda state: True,
+        residual=lambda state: np.array([0.0, 0.0, 0.0, 1.0 - state[0]]),
+    )
+    monkeypatch.setattr(module, "fraction_to_boundary", lambda *args: 1.0)
+    monkeypatch.setattr(
+        module,
+        "audit_limited_state",
+        lambda _probe, _state: {
+            "mass": {
+                "relative_local_balance": 5e-9,
+                "relative_global_balance": 5e-9,
+                "maximum_complementarity": 5e-9,
+            },
+            "force_relative_error": 5e-7,
+            "normalized_moment_residual": -0.25,
+            "minimum_pressure_pa": 0.0,
+            "minimum_theta": 0.5,
+            "maximum_theta": 1.0,
+            "minimum_film_m": 1.0,
+        },
+    )
+
+    trial, history, _ = _mass_filter_line_search(
+        probe,
+        np.array([0.0]),
+        np.array([1.0]),
+        merit=0.125,
+        slope=-1.0,
+        current_audit=current_audit,
+        local_balance_tolerance=1e-10,
+    )
+
+    assert trial is not None
+    assert history[0]["accepted"] is False
+    assert history[-1]["accepted"] is False
+    assert history[-1]["alpha"] == pytest.approx(1.0)
+    assert history[-1]["armijo_satisfied"]
+    assert history[-1]["filter_metrics"]["pressure_theta_film_feasible"]
+    assert history[-1]["filter_metrics"]["relative_local_balance"] > 1e-10
+    assert history[-1]["filter_metrics"]["normalized_moment_residual"] == -0.25
+    assert history[-1]["reason"] == "mass-filtered directional Armijo candidate"
+    np.testing.assert_array_equal(trial, [1.0])
+
+
+def test_mass_filter_rejects_moment_only_progress_and_has_bounded_trials(monkeypatch):
+    import ehl_solver.limited_newton as module
+
+    current_audit = {
+        "mass": {
+            "relative_local_balance": 1e-13,
+            "relative_global_balance": 1e-15,
+            "maximum_complementarity": 0.0,
+        },
+        "force_relative_error": 0.0,
+    }
+    probe = SimpleNamespace(
+        n=1,
+        size=4,
+        system=SimpleNamespace(
+            problem=SimpleNamespace(pressure_scale_pa=1.0, film_floor_m=0.0)
+        ),
+        feasible=lambda state: True,
+        residual=lambda state: np.array([0.0, 0.0, 0.0, 1.0 - state[0]]),
+    )
+    monkeypatch.setattr(module, "fraction_to_boundary", lambda *args: 1.0)
+    monkeypatch.setattr(
+        module,
+        "audit_limited_state",
+        lambda _probe, _state: {
+            "mass": {
+                "relative_local_balance": 1e-5,
+                "relative_global_balance": 1e-5,
+                "maximum_complementarity": 2e-8,
+            },
+            "force_relative_error": 2e-6,
+            "normalized_moment_residual": 0.0,
+            "minimum_pressure_pa": 0.0,
+            "minimum_theta": 0.5,
+            "maximum_theta": 1.0,
+            "minimum_film_m": 1.0,
+        },
+    )
+
+    trial, history, _ = _mass_filter_line_search(
+        probe,
+        np.array([0.0]),
+        np.array([1.0]),
+        merit=0.125,
+        slope=-1.0,
+        current_audit=current_audit,
+        local_balance_tolerance=1e-10,
+    )
+
+    assert trial is None
+    assert len(history) == module._MASS_FILTER_MAX_TRIALS
+    assert all(item["armijo_satisfied"] for item in history)
+    reason = history[0]["reason"]
+    for key in (
+        "relative_local_balance",
+        "relative_global_balance",
+        "force_relative_error",
+        "maximum_complementarity",
+    ):
+        assert key in reason
+    assert all(not item["accepted"] for item in history)
+
+
+def test_mass_filter_is_opt_in_and_requires_moment_control():
+    with pytest.raises(ValueError, match="requires moment control"):
+        solve_limited_load(
+            PointContactCase(ny=5, nx=7),
+            maximum_iterations=0,
+            globalization="mass_filter",
+        )
 
 
 def test_observer_mutation_and_failure_are_separate_from_numerical_failure(donor_root):

@@ -474,11 +474,75 @@ and pressure-support active-set changes: the aggregate Euclidean merit allows mo
 progress to compensate for a large increase in local mass residual. A filter
 that enforces the final local-mass gate would reject every tested fraction;
 the smallest trial still exceeded the gate, and smaller-step behavior is
-unknown. These data identify no justified globalization change. No solver,
-equation, feasibility rule, tolerance, or acceptance gate was changed. Do not
-retry continuation from these iterates; first capture componentwise nonlinear
-trial residuals and branch changes in any proposed branch-aware globalization
-experiment, and require a verified mass-preserving descent before adopting it.
+unknown. At that stage no globalization change had been implemented; the
+bounded experiment below supersedes that status without changing equations or
+final acceptance gates.
+
+#### Opt-in bounded mass-filter globalization (2026-12-16)
+
+`solve_limited_load(..., globalization="mass_filter")` is experimental and
+moment-control-only; `"armijo"` remains the unchanged default. It requires the
+same genuine directional Armijo decrease and existing pressure/content/film
+feasibility. It additionally records local and global relative mass balance,
+relative force residual, normalized moment residual, JFO complementarity,
+pressure/theta/film bounds, pressure-support changes and complementarity
+branch changes for every feasible trial. At most 12 distinct step lengths are
+examined.
+
+The intermediate filter ceilings are non-escalating: each metric is bounded
+by the larger of its current value and 100 times its existing final tolerance.
+The ceilings are therefore `max(current,1e-8)` for local/global mass balance
+and JFO complementarity, and `max(current,1e-6)` for relative force error.
+Moment residual remains an Armijo objective, not a feasibility gate. These
+ceilings permit intermediate errors above final gates, but the original
+`1e-10` mass/complementarity and `1e-8` relative-force root requirements,
+moment tolerances and independent final audits remain unchanged.
+
+On the saved first correction (`M_target=4.2877039948e-5 N m`), the original
+Armijo recovery selected `alpha=0.0625`: relative local/global balance
+`1.238e-5`/`1.009e-8`, normalized moment residual `-8.03944e-4`, JFO
+complementarity `4.89e-10`, 25 changed complementarity branches and five
+lost 1%-peak-support cells. The mass filter selected recovery 1 at
+`alpha=0.00176644`: relative local/global balance `9.636e-9`/`8.065e-12`,
+normalized moment residual `-8.56026e-4`, complementarity `1.47e-11`,
+eight changed complementarity branches and no support-cell changes. Force
+relative error was zero and minimum film was `351.877 nm`. Merit decreased
+from `4.16855e-13` to `4.15415e-13`; the local balance was about 1,284 times
+smaller than the original accepted step, but the moment progress was much
+smaller. The replay's three hybrid corrections retained independently
+recomputed true relative residuals between `1.57e-12` and `1.52e-11`.
+
+One bounded solve was then run from the accepted zero-moment root, capped at
+four Newton corrections, using hybrid CUDA JVP/CPU SuperLU and independent
+CPU audits. It did not reach an accepted root:
+
+| Correction | Accepted step | Relative local mass | Relative global mass | Normalized moment residual |
+|---:|---:|---:|---:|---:|
+| Seed | — | `1.033e-13` | `1.478e-15` | `-8.57541e-4` |
+| 1 | `1.766e-3` | `9.636e-9` | `8.065e-12` | `-8.56026e-4` |
+| 2 | `3.206e-4` | `9.949e-9` | `8.327e-12` | `-8.55752e-4` |
+| 3 | `7.956e-5` | `9.968e-9` | `8.343e-12` | `-8.55683e-4` |
+| 4 | `7.941e-5` | `9.986e-9` | `8.359e-12` | `-8.55615e-4` |
+
+Across the four corrections, force-relative error stayed below `2.3e-16`,
+JFO complementarity below `6.3e-11`, minimum film stayed positive at about
+`351.877 nm`, and pressure support remained unchanged after the first step.
+The final CPU audit had relative local/global mass `9.986e-9`/`8.359e-12`,
+normalized moment residual `-8.50665e-4` (physical residual
+`-4.27808e-5 N m`), and tilt `1.752e-8 rad`; it failed the unchanged final
+mass and moment gates. The run took `804.9 s`. No direct-elasticity final
+audit was claimed for this rejected state.
+
+The filter prevents the original severe first-step mass deterioration, but
+its accepted step shrank by over an order of magnitude and the moment residual
+improved by only about 0.23% over four corrections while local mass balance
+sat at the `1e-8` intermediate ceiling. This is not a useful path to the
+root. Further damping is not justified; the bordered Newton/active-set
+direction needs modification so it produces a mass-preserving descent rather
+than relying on a line-search envelope. Keep the filter opt-in and retain
+Armijo as production default. Do not retry continuation or implement
+structural coupling until a modified direction passes the existing final
+audits.
 
 Detailed reports, heartbeats, and accepted field archives remain in the
 ignored `results/finite_roller_moment_20261120_205804/` output; failed/

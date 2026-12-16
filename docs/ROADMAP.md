@@ -336,12 +336,22 @@ current merit permits scalar moment improvement to mask nonlinear local-mass
 deterioration during branch changes. The independent CPU relative local-mass
 audit was `1.89e-7` at the smallest tested fraction (`0.0078125`) and
 `1.24e-5` at the selected `0.0625` step, against the unchanged `1e-10` gate;
-no smaller fraction was evaluated. No bounded globalization improvement has
-been identified. No intermediate root was
-accepted, no lower target was attempted, and the partial run was preserved
+no smaller fraction was evaluated. No filter had yet been tested at that
+stage. No intermediate root was accepted, no lower target was attempted, and
+the partial run was preserved
 under ignored results. Treat the response as discrete endpoint qualification
 only; do not infer a continuous branch or implement external angular
-stiffness yet. Detailed trial, boundary-localization, and JVP diagnostics are in
+stiffness yet. An opt-in mass-filter line search has since been tested while
+retaining Armijo as the default. On replay it reduced local mass balance from
+`1.238e-5` for the old `0.0625` step to `9.636e-9` at step `0.00176644`, with
+only small moment progress. A bounded four-correction solve from the accepted
+zero root did not qualify: local balance reached its `1e-8` intermediate cap,
+step lengths shrank to about `8e-5`, and normalized moment residual remained
+`-8.50665e-4` (required `2e-7`). Force, global balance, complementarity and
+film remained acceptable, but local mass and moment gates failed. The filter
+does not supply a useful equilibrium path; modify the bordered Newton/active
+set direction before any further continuation or structural coupling.
+Detailed trial, boundary-localization, and JVP diagnostics are in
 [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md) and
 [`PHYSICS.md`](PHYSICS.md). The unresolved rolling-direction pressure spike
 remains separate from this gate.

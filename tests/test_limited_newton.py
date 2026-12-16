@@ -634,6 +634,103 @@ def test_progress_filter_uses_bounded_startup_allowances_not_final_root_gates(
     assert np.array_equal(trial, np.array([1.0, 0.0, 0.0, 0.0]))
 
 
+def test_scaled_trust_region_modifies_newton_direction_and_tracks_block_progress(
+    monkeypatch,
+):
+    import ehl_solver.limited_newton as module
+
+    state = np.array([0.3, 0.4, 0.3, 0.0])
+    newton_direction = np.array([1.0, 1.0, 1.0, 0.01])
+    jacobian = np.diag([10.0, 1.0, 2.0, 20.0])
+    residual0 = -jacobian @ newton_direction
+    current_audit = {
+        "mass": {
+            "relative_local_balance": abs(residual0[0]),
+            "relative_global_balance": 0.1 * abs(residual0[0]),
+            "maximum_complementarity": 1e-12,
+        },
+        "force_relative_error": residual0[-2],
+        "normalized_moment_residual": residual0[-1],
+    }
+
+    probe = SimpleNamespace(
+        n=1,
+        size=4,
+        moment_control=True,
+        moment_scale_n_m=0.05,
+        angle_scale_rad=5e-4,
+        system=SimpleNamespace(
+            problem=SimpleNamespace(
+                film_scale_m=1.0,
+                pressure_scale_pa=1.0,
+                film_floor_m=0.0,
+            )
+        ),
+        feasible=lambda z: (
+            z[0] >= 0
+            and 0 <= z[1] <= 1
+            and z[2] > 0
+            and abs(z[-1] * 5e-4) <= 5e-4
+        ),
+        derivative=lambda _state, direction: jacobian @ direction,
+        residual=lambda z: residual0 + jacobian @ (z - state),
+    )
+    monkeypatch.setattr(module, "fraction_to_boundary", lambda *_args: 1.0)
+
+    def audit(_probe, z):
+        residual = probe.residual(z)
+        return {
+            "mass": {
+                "relative_local_balance": abs(residual[0]),
+                "relative_global_balance": 0.1 * abs(residual[0]),
+                "maximum_complementarity": 1e-12,
+            },
+            "force_relative_error": residual[-2],
+            "normalized_moment_residual": residual[-1],
+            "minimum_pressure_pa": z[0],
+            "minimum_theta": 1 - z[1],
+            "maximum_theta": 1.0,
+            "minimum_film_m": z[2],
+        }
+
+    monkeypatch.setattr(module, "audit_limited_state", audit)
+    trial, history, bound, applied = module._scaled_trust_region_correction(
+        probe,
+        state,
+        newton_direction,
+        residual0,
+        current_audit,
+        1e-10,
+    )
+
+    assert trial is not None and bound == 1.0
+    assert history[-1]["accepted"]
+    assert not np.allclose(applied, 0.5 * newton_direction)
+    metrics = history[-1]["trust_region_metrics"]
+    assert metrics["direction_change_fraction"] > 1e-3
+    assert metrics["actual_to_predicted_ratio"] == pytest.approx(1.0, rel=1e-12)
+    assert metrics["relative_local_progress"] > 0
+    assert metrics["relative_global_progress"] > 0
+    assert metrics["relative_moment_progress"] > 0
+    assert metrics["pressure_theta_film_feasible"]
+    np.testing.assert_allclose(trial, state + applied)
+
+    monkeypatch.setattr(probe, "feasible", lambda _state: False)
+    rejected, infeasible_history, _, _ = module._scaled_trust_region_correction(
+        probe,
+        state,
+        newton_direction,
+        residual0,
+        current_audit,
+        1e-10,
+    )
+    assert rejected is None
+    assert all(
+        "pressure/content/film infeasible" in entry["reason"]
+        for entry in infeasible_history
+    )
+
+
 def test_mass_filter_is_opt_in_and_requires_moment_control():
     with pytest.raises(ValueError, match="requires moment control"):
         solve_limited_load(
@@ -647,6 +744,128 @@ def test_mass_filter_is_opt_in_and_requires_moment_control():
             maximum_iterations=0,
             globalization="mass_filter_progress",
         )
+    with pytest.raises(ValueError, match="requires moment control"):
+        solve_limited_load(
+            PointContactCase(ny=5, nx=7),
+            maximum_iterations=0,
+            globalization="trust_region",
+        )
+
+
+def test_trust_region_globalization_dispatches_and_records_applied_step(monkeypatch):
+    import ehl_solver.limited_newton as module
+
+    probe = SimpleNamespace(
+        n=1,
+        size=4,
+        moment_control=True,
+        moment_target_n_m=1e-5,
+        moment_scale_n_m=0.05,
+        angle_scale_rad=5e-4,
+        transport_fraction=0.0,
+        system=SimpleNamespace(
+            size=3,
+            problem=SimpleNamespace(
+                film_scale_m=1e-3,
+                pressure_scale_pa=1.0,
+            ),
+        ),
+        feasible=lambda _state: True,
+        residual=lambda _state: np.ones(4),
+        derivative=lambda _state, _direction: -np.ones(4),
+    )
+    monkeypatch.setattr(module, "LimitedLoadProbe", lambda *_args, **_kwargs: probe)
+
+    class Model:
+        n = 1
+        size = 4
+
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def signature(self):
+            return ("model",)
+
+        def residual(self, _state):
+            return np.ones(4)
+
+        def jacobian_vector(self, _state, _direction):
+            return -np.ones(4)
+
+    monkeypatch.setattr(module, "LimitedLoadLinearization", Model)
+    monkeypatch.setattr(
+        module,
+        "_content_bound_blockers",
+        lambda *_args: np.array([], dtype=int),
+    )
+    applied_step = np.array([0.01, 0.02, 0.03, 0.04])
+    trust_metrics = {"actual_to_predicted_ratio": 0.5}
+
+    def fake_trust_region(_probe, state, *_args):
+        trial = state + applied_step
+        return (
+            trial,
+            [
+                {
+                    "accepted": True,
+                    "alpha": 1.0,
+                    "merit": 0.5,
+                    "trust_region_metrics": trust_metrics,
+                }
+            ],
+            1.0,
+            applied_step,
+        )
+
+    monkeypatch.setattr(
+        module, "_scaled_trust_region_correction", fake_trust_region
+    )
+    monkeypatch.setattr(
+        module,
+        "audit_limited_state",
+        lambda *_args, **_kwargs: {
+            "numerically_accepted": False,
+            "mass": {
+                "mass_maximum": 1.0,
+                "relative_local_balance": 0.1,
+                "relative_global_balance": 0.1,
+                "maximum_complementarity": 1e-12,
+            },
+            "force_relative_error": 0.0,
+        },
+    )
+    linear = SimpleNamespace(
+        direction=np.array([0.1, 0.1, 0.1, 0.1]),
+        linear_true_residuals=(0.0,),
+        linear_iterations=1,
+        krylov_histories=(),
+        used_bordered_fallback=False,
+        schur_indicator=1.0,
+        field_setup_failures=(),
+    )
+    case = SimpleNamespace(axial_tilt_rad=0.0)
+
+    with pytest.raises(LimitedNewtonError, match="correction budget exhausted") as exc:
+        solve_limited_load(
+            case,
+            np.zeros(4),
+            maximum_iterations=1,
+            active_recovery=False,
+            correction_solver=lambda *_args, **_kwargs: linear,
+            globalization="trust_region",
+        )
+
+    record = exc.value.history[0]
+    assert record["globalization"] == "trust_region"
+    assert record["accepted_trust_region_metrics"] == trust_metrics
+    model_record = record["models"][0]
+    assert model_record["trust_region_step_l2"] == pytest.approx(
+        np.linalg.norm(applied_step)
+    )
+    assert model_record["trust_region_applied_h0_correction_m"] == pytest.approx(
+        applied_step[-2] * 1e-3
+    )
+    assert model_record["trials"][0]["accepted"]
 
 
 def test_observer_mutation_and_failure_are_separate_from_numerical_failure(donor_root):

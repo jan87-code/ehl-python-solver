@@ -694,6 +694,67 @@ the next justified investigation. No physical equations, JVP, Krylov
 settings, final gates or Armijo default changed, and no intermediate root is
 accepted.
 
+#### Projected scaled trust-region replay (2026-12-16)
+
+The opt-in `globalization="trust_region"` experiment starts from the same
+saved checkpoint-005 Newton correction, split into pressure, content,
+`h0/Href`, and `alpha/(5e-4 rad)` blocks. Pressure/content steps use their
+current RMS state scales with a `1e-2` floor; offset and angle use their
+existing dimensionless coordinates. The projected Gauss-Newton subproblem uses
+the exact existing matrix-free JVP for each nonzero block direction, subject to
+a scaled four-block Euclidean radius. Its residual blocks are scaled by the
+larger of their current L2 norm and the applicable final-tolerance floor;
+force and moment retain their existing relative-load and
+`F*half_length` nondimensionalizations. The initial radius is half the scaled
+Newton norm; the bounded correction tries at most five radii, halving after
+rejection. A trial requires a predicted reduction, actual/predicted reduction
+ratio of at least 0.1, strict field feasibility, simultaneous local/global
+mass progress, moment progress, no force regression, and the existing
+bounded JFO allowance. This changes the block composition of the Newton step,
+not just its scalar length. The default Armijo and both mass filters are
+unchanged.
+
+The 882,052-state saved direction was reconstructed from checkpoints 005 and
+006 using `alpha=0.0548618721`; no Newton/Krylov correction was rerun. The
+same accepted trials from Armijo and `mass_filter_progress` were replayed for
+comparison:
+
+| Method | Search time [s] | Trials | Relative local/global mass | Normalized moment residual | JFO branch/support changes |
+|---|---:|---:|---:|---:|---:|
+| Armijo | 3.88 | 6 | `3.61421e-5 / 3.03670e-8` | `-6.16444e-4` | `0 / 8` |
+| `mass_filter_progress` | 11.88 | 12 | `3.27339e-5 / 2.73610e-8` | `-6.40486e-4` | `0 / 1` |
+| `trust_region` | 12.05 | 5 radius trials; none accepted | no accepted value | no accepted value | final trial `0 / 2` |
+
+These are elapsed times for each method's own saved-state routine, not
+equal-work benchmark timings: Armijo evaluates residuals only, while the
+progress filter and trust region also audit their feasible trial states.
+
+The trust model's last candidate was field-feasible with `h_min=351.847 nm`
+and improved normalized moment error by 3.18%, but worsened relative local
+mass by 1.41% and global mass from `2.73692e-8` to about `2.05e-6`.
+Complementarity worsened 6.58%, beyond the 5% allowance. No JFO branches
+changed, but two pressure-support cells changed. At that radius the model
+predicted mass-residual L2 `3.65181e-4` versus the actual `3.85933e-4`;
+the weighted trust objective still had positive actual reduction `0.03374`
+against predicted reduction `0.08795` (ratio `0.384`). The four preceding
+larger-radius trials had actual/predicted ratios `-124.3`, `-14.51`,
+`-2.61`, and `-0.355`. All five candidates were field-feasible. Total
+measured trust replay time was `12.05 s`, including four block
+JVPs (`3.64 s`) and the feasible trial audits. These timings are local
+diagnostic costs, not solve-performance estimates.
+
+The projected trust-region correction therefore did not pass the saved-state
+gate for attempting another nonlinear solve. No hybrid CUDA/SuperLU solve
+was launched, no iteration limits or acceptance tolerances changed, and no
+intermediate root was accepted. This experiment does not show that the
+analytic JVP is wrong; it shows that this four-block trust model and its
+balanced residual objective do not predict the local-mass/support response
+well enough to produce accepted simultaneous progress. Stop here. Further
+globalization changes or damping are not justified without a materially
+different treatment of the nonlinear mass/pressure-support coupling. A
+specific reformulation is not yet demonstrated; the qualified moment roots
+remain only the zero and endpoint targets.
+
 Dry-contact solvers optionally accept `ContactCompliance` with grid shape,
 spacing, backend, a pressure-to-displacement callable and a safe L2 operator
 norm bound in m/Pa. The compliance must be linear, self-adjoint and

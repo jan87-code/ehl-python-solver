@@ -8,6 +8,7 @@ A numerically accepted finite-grid root is not mesh/physical validation.
 
 from copy import deepcopy
 from dataclasses import dataclass
+from time import perf_counter
 
 import numpy as np
 from scipy.sparse import diags
@@ -34,6 +35,9 @@ _MASS_FILTER_PROGRESS_COMPLEMENTARITY_ALLOWANCE = 0.05
 _MASS_FILTER_PROGRESS_NUMERIC_SLACK = 32 * np.finfo(np.float64).eps
 _FORCE_RELATIVE_TOLERANCE = 1e-8
 _COMPLEMENTARITY_TOLERANCE = 1e-10
+_TRUST_REGION_MAX_TRIALS = 5
+_TRUST_REGION_ACCEPTANCE_RATIO = 0.1
+_TRUST_REGION_INITIAL_RADIUS_FRACTION = 0.5
 
 
 @dataclass(frozen=True)
@@ -588,6 +592,338 @@ def _mass_filter_progress_line_search(
     return best_trial, trials, bound
 
 
+def _scaled_trust_region_subproblem(jacobian, residual, radius):
+    """Solve a small projected Gauss-Newton trust-region problem."""
+    weighted_jacobian, weighted_residual = jacobian, residual
+    gram = weighted_jacobian.T @ weighted_jacobian
+    gradient = weighted_jacobian.T @ weighted_residual
+    eigenvalues, eigenvectors = np.linalg.eigh(gram)
+    eigenvalues = np.maximum(eigenvalues, 0.0)
+    projected_gradient = eigenvectors.T @ gradient
+    cutoff = max(float(eigenvalues[-1]) * 1e-14, np.finfo(np.float64).tiny)
+
+    def coefficients(regularization):
+        denominator = eigenvalues + regularization
+        values = np.zeros_like(projected_gradient)
+        active = denominator > cutoff
+        values[active] = -projected_gradient[active] / denominator[active]
+        return eigenvectors @ values
+
+    unconstrained = coefficients(0.0)
+    if np.linalg.norm(unconstrained) <= radius:
+        return unconstrained
+
+    lower = 0.0
+    upper = max(float(eigenvalues[-1]), float(np.linalg.norm(gradient)) / radius)
+    upper = max(upper, np.finfo(np.float64).tiny)
+    for _ in range(60):
+        if np.linalg.norm(coefficients(upper)) <= radius:
+            break
+        upper *= 4.0
+    else:
+        raise FloatingPointError("Could not bracket the trust-region multiplier")
+
+    for _ in range(60):
+        middle = 0.5 * (lower + upper)
+        candidate = coefficients(middle)
+        if np.linalg.norm(candidate) > radius:
+            lower = middle
+        else:
+            upper = middle
+    return coefficients(upper)
+
+
+def _scaled_trust_region_correction(
+    probe,
+    state,
+    newton_direction,
+    residual,
+    current_audit,
+    local_balance_tolerance,
+):
+    """Take a bounded projected trust-region step in the four state blocks."""
+    if not probe.moment_control:
+        raise ValueError("Trust-region globalization requires moment control")
+    started = perf_counter()
+    n = probe.n
+    pressure_scale = max(float(np.sqrt(np.mean(state[:n] ** 2))), 1e-2)
+    deficit_scale = max(float(np.sqrt(np.mean(state[n : 2 * n] ** 2))), 1e-2)
+    group_specs = (
+        ("pressure", slice(0, n), pressure_scale),
+        ("theta_content", slice(n, 2 * n), deficit_scale),
+        ("h0", slice(2 * n, 2 * n + 1), 1.0),
+        ("alpha", slice(2 * n + 1, 2 * n + 2), 1.0),
+    )
+    basis, group_names, newton_coefficients = [], [], []
+    for name, block, variable_scale in group_specs:
+        values = newton_direction[block]
+        group_norm = (
+            float(np.sqrt(np.mean((values / variable_scale) ** 2)))
+            if values.size > 1
+            else float(abs(values[0]) / variable_scale)
+        )
+        if group_norm <= np.finfo(np.float64).tiny:
+            continue
+        column = np.zeros_like(newton_direction)
+        column[block] = values / group_norm
+        basis.append(column)
+        group_names.append(name)
+        newton_coefficients.append(group_norm)
+    if not basis:
+        return None, [], 0.0, np.zeros_like(newton_direction)
+
+    current_mass = current_audit["mass"]
+    current_local = current_mass["relative_local_balance"]
+    current_global = current_mass["relative_global_balance"]
+    current_force = abs(current_audit["force_relative_error"])
+    current_moment = abs(current_audit["normalized_moment_residual"])
+    current_complementarity = current_mass["maximum_complementarity"]
+    moment_tolerance = min(
+        MOMENT_NORMALIZED_TOLERANCE,
+        MOMENT_ABSOLUTE_TOLERANCE_N_M / probe.moment_scale_n_m,
+    )
+    mass_residual_scale = max(
+        float(np.linalg.norm(residual[:n])),
+        np.sqrt(n) * local_balance_tolerance,
+    )
+    complementarity_residual_scale = max(
+        float(np.linalg.norm(residual[n : 2 * n])),
+        np.sqrt(n) * _COMPLEMENTARITY_TOLERANCE,
+    )
+    force_residual_scale = max(
+        abs(float(residual[-2])), _FORCE_RELATIVE_TOLERANCE
+    )
+    moment_residual_scale = max(
+        abs(float(residual[-1])), moment_tolerance
+    )
+    residual_weights = np.ones(probe.size, dtype=np.float64)
+    residual_weights[:n] = 1.0 / mass_residual_scale
+    residual_weights[n : 2 * n] = 1.0 / complementarity_residual_scale
+    residual_weights[-2] = 1.0 / force_residual_scale
+    residual_weights[-1] = 1.0 / moment_residual_scale
+    weighted_residual = residual * residual_weights
+    weighted_jacobian_columns = []
+    jvp_started = perf_counter()
+    for column in basis:
+        weighted_jacobian_columns.append(
+            probe.derivative(state, column) * residual_weights
+        )
+    jvp_seconds = perf_counter() - jvp_started
+    weighted_jacobian = np.column_stack(weighted_jacobian_columns)
+    full_scaled_norm = float(np.linalg.norm(newton_coefficients))
+    radius = _TRUST_REGION_INITIAL_RADIUS_FRACTION * full_scaled_norm
+    initial_radius = radius
+    if not np.isfinite(radius) or radius <= np.finfo(np.float64).tiny:
+        return None, [], 0.0, np.zeros_like(newton_direction)
+
+    mass_startup = current_local <= local_balance_tolerance
+    global_startup = current_global <= 1e-10
+    force_startup = current_force <= _FORCE_RELATIVE_TOLERANCE
+    complementarity_startup = current_complementarity <= _COMPLEMENTARITY_TOLERANCE
+    current_weighted_merit = 0.5 * float(weighted_residual @ weighted_residual)
+    trials = []
+    last_direction = np.zeros_like(newton_direction)
+
+    for _ in range(_TRUST_REGION_MAX_TRIALS):
+        coefficients = _scaled_trust_region_subproblem(
+            weighted_jacobian, weighted_residual, radius
+        )
+        direction = np.zeros_like(newton_direction)
+        for coefficient, column in zip(coefficients, basis, strict=True):
+            direction += coefficient * column
+        last_direction = direction
+        model_residual = weighted_residual + weighted_jacobian @ coefficients
+        model_merit = 0.5 * float(model_residual @ model_residual)
+        predicted_reduction = current_weighted_merit - model_merit
+        bound = fraction_to_boundary(probe, state, direction)
+        direction_scale = max(full_scaled_norm, np.finfo(np.float64).tiny)
+        metrics = {
+            "radius": radius,
+            "scaled_step_norm": float(np.linalg.norm(coefficients)),
+            "group_coefficients": dict(zip(group_names, coefficients.tolist(), strict=True)),
+            "direction_change_fraction": float(
+                np.linalg.norm(coefficients - np.asarray(newton_coefficients))
+                / direction_scale
+            ),
+            "direction_cosine": float(
+                np.dot(coefficients, newton_coefficients)
+                / max(
+                    np.linalg.norm(coefficients) * full_scaled_norm,
+                    np.finfo(np.float64).tiny,
+                )
+            ),
+            "predicted_weighted_merit": model_merit,
+            "predicted_reduction": predicted_reduction,
+            "initial_radius": initial_radius,
+            "residual_block_scales": {
+                "mass_l2": mass_residual_scale,
+                "complementarity_l2": complementarity_residual_scale,
+                "force_relative": force_residual_scale,
+                "moment_normalized": moment_residual_scale,
+            },
+            "jvp_seconds": jvp_seconds,
+        }
+        reasons = []
+        if predicted_reduction <= 0 or not np.isfinite(predicted_reduction):
+            reasons.append("trust model predicts no residual reduction")
+        if bound < 1.0 - _MASS_FILTER_PROGRESS_NUMERIC_SLACK:
+            reasons.append("trust step exceeds fraction-to-boundary")
+        trial = state + direction
+        trial_audit = None
+        trial_residual = None
+        actual_reduction = None
+        ratio = None
+        feasible = bound >= 1.0 - _MASS_FILTER_PROGRESS_NUMERIC_SLACK
+        if feasible:
+            feasible = bool(probe.feasible(trial))
+            if not feasible:
+                reasons.append("pressure/content/film infeasible")
+        if feasible:
+            trial_residual = probe.residual(trial)
+            trial_audit = audit_limited_state(probe, trial)
+            weighted_trial_residual = trial_residual * residual_weights
+            actual_merit = 0.5 * float(
+                weighted_trial_residual @ weighted_trial_residual
+            )
+            actual_reduction = current_weighted_merit - actual_merit
+            if predicted_reduction > 0:
+                ratio = actual_reduction / predicted_reduction
+            trial_mass = trial_audit["mass"]
+            trial_local = trial_mass["relative_local_balance"]
+            trial_global = trial_mass["relative_global_balance"]
+            trial_force = abs(trial_audit["force_relative_error"])
+            trial_moment = abs(trial_audit["normalized_moment_residual"])
+            trial_complementarity = trial_mass["maximum_complementarity"]
+            if not np.isfinite(
+                [
+                    actual_merit,
+                    actual_reduction,
+                    trial_local,
+                    trial_global,
+                    trial_force,
+                    trial_moment,
+                    trial_complementarity,
+                ]
+            ).all():
+                reasons.append("nonfinite trust-region trial metric")
+            tolerance_slack = _MASS_FILTER_PROGRESS_NUMERIC_SLACK
+            local_progress = (
+                current_local - trial_local
+            ) / max(current_local, local_balance_tolerance)
+            global_progress = (
+                current_global - trial_global
+            ) / max(current_global, 1e-10)
+            moment_progress = (current_moment - trial_moment) / max(
+                current_moment, moment_tolerance
+            )
+            complementarity_progress = (
+                current_complementarity - trial_complementarity
+            ) / max(current_complementarity, _COMPLEMENTARITY_TOLERANCE)
+            local_ok = (
+                trial_local <= max(current_local, 100 * local_balance_tolerance)
+                if mass_startup
+                else local_progress > tolerance_slack
+            )
+            global_ok = (
+                trial_global <= max(current_global, 100 * 1e-10)
+                if global_startup
+                else global_progress > tolerance_slack
+            )
+            force_ok = (
+                trial_force <= max(current_force, 100 * _FORCE_RELATIVE_TOLERANCE)
+                if force_startup
+                else trial_force <= current_force * (1 + tolerance_slack)
+            )
+            moment_ok = (
+                moment_progress > tolerance_slack
+                if current_moment > moment_tolerance
+                else moment_progress >= -tolerance_slack
+            )
+            complementarity_ok = (
+                trial_complementarity
+                <= max(current_complementarity, 100 * _COMPLEMENTARITY_TOLERANCE)
+                if complementarity_startup
+                else complementarity_progress
+                >= -_MASS_FILTER_PROGRESS_COMPLEMENTARITY_ALLOWANCE
+            )
+            branch_changes = int(
+                np.count_nonzero(
+                    (state[:n] >= state[n : 2 * n])
+                    != (trial[:n] >= trial[n : 2 * n])
+                )
+            )
+            support_before = state[:n] > 0.01 * np.max(state[:n])
+            support_after = trial[:n] > 0.01 * np.max(trial[:n])
+            metrics.update(
+                actual_weighted_merit=actual_merit,
+                actual_reduction=actual_reduction,
+                actual_to_predicted_ratio=ratio,
+                relative_local_balance=trial_local,
+                relative_global_balance=trial_global,
+                force_relative_error=trial_audit["force_relative_error"],
+                normalized_moment_residual=trial_audit[
+                    "normalized_moment_residual"
+                ],
+                maximum_complementarity=trial_complementarity,
+                relative_local_progress=local_progress,
+                relative_global_progress=global_progress,
+                relative_moment_progress=moment_progress,
+                relative_complementarity_progress=complementarity_progress,
+                pressure_theta_film_feasible=feasible,
+                minimum_film_m=trial_audit["minimum_film_m"],
+                changed_complementarity_branches=branch_changes,
+                changed_pressure_support_cells=int(
+                    np.count_nonzero(support_before != support_after)
+                ),
+                actual_mass_residual_l2=float(np.linalg.norm(trial_residual[:n])),
+                predicted_mass_residual_l2=float(
+                    np.linalg.norm(model_residual[:n] / residual_weights[:n])
+                ),
+            )
+            if actual_reduction <= 0:
+                reasons.append("actual scaled residual did not decrease")
+            if ratio is None or ratio < _TRUST_REGION_ACCEPTANCE_RATIO:
+                reasons.append("actual/predicted reduction ratio below 0.1")
+            if not local_ok:
+                reasons.append("local mass did not make bounded progress")
+            if not global_ok:
+                reasons.append("global mass did not make bounded progress")
+            if not force_ok:
+                reasons.append("force residual regressed")
+            if not moment_ok:
+                reasons.append("moment residual did not improve")
+            if not complementarity_ok:
+                reasons.append("JFO complementarity exceeded its allowance")
+        entry = {
+            "stage": "scaled_trust_region",
+            "radius": radius,
+            "merit": (
+                0.5 * float(trial_residual @ trial_residual / probe.size)
+                if trial_residual is not None
+                else None
+            ),
+            "accepted": not reasons,
+            "reason": "; ".join(reasons) if reasons else "accepted trust-region step",
+            "armijo_satisfied": None,
+            "trust_region_metrics": metrics,
+        }
+        trials.append(entry)
+        if entry["accepted"]:
+            metrics["cumulative_jvp_seconds"] = jvp_seconds
+            metrics["total_wall_seconds"] = perf_counter() - started
+            entry["alpha"] = 1.0
+            return trial, trials, bound, direction
+        radius *= 0.5
+
+    if trials:
+        trials[-1]["trust_region_metrics"]["initial_radius"] = initial_radius
+        trials[-1]["trust_region_metrics"]["cumulative_jvp_seconds"] = jvp_seconds
+        trials[-1]["trust_region_metrics"]["total_wall_seconds"] = (
+            perf_counter() - started
+        )
+    return None, trials, bound, last_direction
+
+
 def _structural_content_pivots(model, full):
     """Recovery constraints for unmatched free-content columns; no state change."""
     matrix = model.frozen_matrix(model.state)
@@ -645,7 +981,8 @@ def solve_limited_load(
     with a restart length from 1 to 60 and 24 default line-search trials.
     The opt-in ``mass_filter`` globalization uses at most 12 trials. The
     ``mass_filter_progress`` experiment adds bounded scale-aware refinement;
-    neither changes final root gates.
+    ``trust_region`` solves a four-block projected Gauss-Newton subproblem.
+    All experiments retain the same final root gates.
     Original min/force residuals and the true one-sided derivative govern all nonlinear merit
     checks, even when a recovery model selects different complementary rows.
     An optional correction callback replaces only the linear solve; its
@@ -677,7 +1014,8 @@ def solve_limited_load(
         or not np.isfinite(moment_stagnation_minimum_improvement)
         or not 0 <= moment_stagnation_minimum_improvement < 1
         or type(active_recovery) is not bool
-        or globalization not in ("armijo", "mass_filter", "mass_filter_progress")
+        or globalization
+        not in ("armijo", "mass_filter", "mass_filter_progress", "trust_region")
         or preconditioner not in ("material", "local")
         or (state_observer is not None and not callable(state_observer))
         or (diagnostic_observer is not None and not callable(diagnostic_observer))
@@ -692,8 +1030,12 @@ def solve_limited_load(
         moment_target_n_m=moment_target_n_m,
         angle_scale_rad=angle_scale_rad,
     )
-    if globalization in ("mass_filter", "mass_filter_progress") and not probe.moment_control:
-        raise ValueError("Mass-filter globalization requires moment control")
+    if globalization in (
+        "mass_filter",
+        "mass_filter_progress",
+        "trust_region",
+    ) and not probe.moment_control:
+        raise ValueError("Experimental globalization requires moment control")
     if intermediate_stagnation_check and not 0 < probe.transport_fraction < 1:
         raise ValueError("Stagnation rejection is only valid for intermediate transport stages")
     if moment_stagnation_window is not None and not probe.moment_control:
@@ -990,12 +1332,39 @@ def solve_limited_load(
                     linear_true_residual=measured,
                     correction_norm_l2=float(np.linalg.norm(direction)),
                 )
-                slope = float(residual @ probe.derivative(state, direction) / probe.size)
+                slope = (
+                    None
+                    if globalization == "trust_region"
+                    else float(
+                        residual @ probe.derivative(state, direction) / probe.size
+                    )
+                )
                 report_heartbeat(
                     "line_search_trials", iteration, recovery=recovery, emit=False
                 )
                 entry["slope"] = slope
-                if globalization == "mass_filter":
+                if globalization == "trust_region":
+                    (
+                        trial,
+                        trials,
+                        bound,
+                        direction,
+                    ) = _scaled_trust_region_correction(
+                        probe,
+                        state,
+                        direction,
+                        residual,
+                        audit,
+                        local_balance_tolerance,
+                    )
+                    entry["trust_region_step_l2"] = float(np.linalg.norm(direction))
+                    entry["trust_region_applied_h0_correction_m"] = float(
+                        direction[-2] * probe.system.problem.film_scale_m
+                    )
+                    entry["trust_region_applied_alpha_correction_rad"] = float(
+                        direction[-1] * probe.angle_scale_rad
+                    )
+                elif globalization == "mass_filter":
                     trial, trials, bound = _mass_filter_line_search(
                         probe,
                         state,
@@ -1073,6 +1442,9 @@ def solve_limited_load(
             candidate.update(
                 accepted=True,
                 reason=(
+                    "Accepted bounded trust-region candidate"
+                    if globalization == "trust_region"
+                    else
                     "Accepted best scale-aware mass-filtered Armijo trial"
                     if globalization == "mass_filter_progress"
                     else "Accepted best mass-filtered directional Armijo trial"
@@ -1084,12 +1456,23 @@ def solve_limited_load(
             record["accepted_alpha"] = candidate["alpha"]
             record["accepted_merit"] = candidate["merit"]
             if probe.moment_control:
-                record["accepted_h0_correction_m"] = (
-                    candidate["alpha"] * entry["h0_correction_m"]
-                )
-                record["accepted_alpha_correction_rad"] = (
-                    candidate["alpha"] * entry["alpha_correction_rad"]
-                )
+                if globalization == "trust_region":
+                    record["accepted_h0_correction_m"] = entry[
+                        "trust_region_applied_h0_correction_m"
+                    ]
+                    record["accepted_alpha_correction_rad"] = entry[
+                        "trust_region_applied_alpha_correction_rad"
+                    ]
+                    record["accepted_trust_region_metrics"] = candidate[
+                        "trust_region_metrics"
+                    ]
+                else:
+                    record["accepted_h0_correction_m"] = (
+                        candidate["alpha"] * entry["h0_correction_m"]
+                    )
+                    record["accepted_alpha_correction_rad"] = (
+                        candidate["alpha"] * entry["alpha_correction_rad"]
+                    )
                 record["field_correction_l2"] = entry["field_correction_l2"]
                 record["independently_recomputed_linear_true_residual"] = (
                     entry["independently_recomputed_linear_true_residual"]

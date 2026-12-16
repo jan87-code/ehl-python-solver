@@ -600,6 +600,45 @@ intermediate-moment branch. The next physical-model comparison should be
 finite-body/FE compliance at frozen prescribed tilts; neither that comparison
 nor structural coupling is implemented here.
 
+#### Projected trust-region experiment on the failed intermediate state
+
+A five-radius projected Gauss-Newton trust-region correction was added only as
+an opt-in globalization. It operates in the four existing state groups
+(pressure, content, rigid offset, and axial tilt), using the existing JVP and
+residual equations. Each residual block is divided by the greater of its
+current L2 norm and its existing final-tolerance floor; pressure/content
+state steps use current RMS scales, while `h0/Href` and
+`alpha/(5e-4 rad)` are already dimensionless. Trust trials retain strict
+pressure/content/positive-film feasibility, simultaneous mass progress,
+moment progress, force non-regression, JFO allowance, and the unchanged final
+root audit. Armijo remains the production default.
+
+On the saved checkpoint-005 correction, Armijo and
+`mass_filter_progress` reproduced their earlier accepted results. The
+trust-region candidates did not pass the progress filter: at the smallest
+tested radius the linear model predicted mass-residual L2 `3.65e-4`, while
+the nonlinear residual was `3.86e-4`. Moment error improved 3.18%, but local
+mass worsened 1.41%, global balance worsened from `2.74e-8` to `2.05e-6`,
+and complementarity regressed 6.58%. No JFO branches changed; two
+pressure-support cells did. The actual/predicted weighted reduction ratio
+was `0.384`, but the candidate still failed the independent mass and
+complementarity requirements. The four larger-radius candidates had negative
+actual/predicted ratios; all five candidates were field-feasible. The 5-trial replay
+took `12.05 s` on this machine, including four matrix-free block JVPs and
+trial audits. These timings are method-specific, not equal-work benchmark
+timings: Armijo only evaluates residuals, while the experimental methods audit
+feasible trials. Detailed method comparisons are in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
+Because the saved-state correction did not demonstrate accepted simultaneous
+progress, the conditional full intermediate-moment solve was not launched.
+No CUDA/SuperLU nonlinear solve, extra continuation, tolerance relaxation or
+physics change was made. This experiment fails to resolve moment control.
+It does not prove a specific nonlinear reformulation, but further line-search
+damping or this block trust model is not justified; investigate the
+nonlinear mass residual and evolving pressure support before another solver
+attempt. The intermediate target remains unqualified.
+
 The compliance interface is now matrix-ready for a supplied dense operator:
 `MatrixCompliance` validates shape, symmetry and positive semidefiniteness.
 Dense validation is limited to 1024 pressure cells and does not scale to the

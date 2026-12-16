@@ -390,6 +390,29 @@ now justified for a future investigation; further damping is not. Detailed
 trial data and limitations are in
 [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
+**Projected trust-region follow-up:** the next bounded experiment used the
+existing JVP in a scaled four-block projected Gauss-Newton trust region
+(pressure, content, `h0/Href`, and scaled tilt). It replayed the saved
+checkpoint-005 correction and compared against Armijo and
+`mass_filter_progress`; it did not rerun Newton/Krylov. Five radius trials
+produced no acceptable correction. The smallest candidate had positive
+weighted model reduction ratio (`0.384`) and improved normalized moment
+error by 3.18%, but relative local mass worsened 1.41%, global balance rose
+from `2.74e-8` to `2.05e-6`, and JFO complementarity worsened 6.58%, beyond
+the allowance. Its mass-residual L2 was `3.86e-4` versus the model prediction
+`3.65e-4`; two support cells changed with no complementarity branch changes.
+The trial took `12.05 s` locally, including four block JVPs and actual
+residual/audit evaluations. Per-method timings are not equal-work benchmarks:
+Armijo does not audit every feasible trial. The saved-state gate failed, so the
+conditional nonlinear solve was not launched; no hybrid CUDA/SuperLU run,
+continuation, or gate relaxation was made. Armijo remains default and this
+experimental globalization remains opt-in.
+
+This does not prove a specific alternative formulation, but it shows neither
+further scalar damping nor this block trust model resolves the nonlinear
+mass/pressure-support response. Keep intermediate moments unqualified and
+investigate that residual/support coupling before another solver attempt.
+
 **Finite-body reference milestone:** a bounded CPU 3-D sparse tetrahedral
 operator and frozen-pressure comparison have now been implemented for the
 100 N, `+0.5 mrad` roller case. The assumed solid-cylinder model, conservative

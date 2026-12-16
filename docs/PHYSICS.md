@@ -507,11 +507,16 @@ nor structural coupling is implemented here.
 
 The compliance interface is now matrix-ready for a supplied dense operator:
 `MatrixCompliance` validates shape, symmetry and positive semidefiniteness.
-It does not implement an FE mesh or solve a stiffness system. For dry-contact
-sensitivity screening only, `SyntheticAxialEndCompliance` adds a rank-one
-correction to the existing matrix-backed half-space reference. This synthetic
-operator is not evidence for finite-body compliance and must be distinguished
-from an FE-derived matrix in any future result.
+Dense validation is limited to 1024 pressure cells and does not scale to the
+accepted EHL production grid. It does not implement an FE mesh or solve a
+stiffness system. The bounded dry-contact probe at frozen `0, +/-0.5 mrad`
+tilts adds a rank-one axial-end correction to the half-space matrix, and
+checks load closure, KKT residuals and mirror symmetry. On its fine 17x33
+screen, 10%-50% arbitrary spectral-norm corrections measurably change the
+approach, pressure distribution and moment. These are synthetic sensitivity
+results only; they are not evidence for actual finite-body compliance, an EHL
+solution, or experimentally relevant correction magnitudes. Detailed metrics
+and limitations are in [CONTACT_GEOMETRY.md](CONTACT_GEOMETRY.md).
 
 ### Matched roller profiles and axial end loading
 

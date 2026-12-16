@@ -335,14 +335,26 @@ structural coupling was implemented in this milestone.
 
 The compliance interface now supports a dense matrix-backed operator:
 `MatrixCompliance` enforces finite values, matching grid shape and spacing,
-symmetry and positive semidefiniteness. `SyntheticAxialEndCompliance` provides
-a bounded dry-contact rank-one axial-end sensitivity correction over the
-existing matrix-backed half-space reference. This remains comparison-only:
-it neither implements FE assembly nor establishes finite-body deformation.
-Focused tests cover matrix linearity/parity, invalid matrix rejection and
-zero-correction/modified-correction load closure. A real FE-derived matrix
-must be supplied independently before a finite-body comparison can claim
-physical validity.
+symmetry and positive semidefiniteness, with dense validation capped at 1024
+cells. `SyntheticAxialEndCompliance` adds a rank-one axial-end correction over
+the half-space matrix for dry-contact sensitivity only. The bounded campaign
+ran frozen `0, +/-0.5 mrad` geometries at 17x25 and 17x33, and its fields
+mirror to relative L2 below `2.9e-15`; load closes to floating-point
+precision. At 17x33, synthetic corrections equal to 10% and 50% of the
+half-space spectral norm changed positive-tilt moment by `-0.608%` and
+`-2.560%`. The two coarse grids show end-band and approach changes and do not
+establish grid convergence. Full evidence and the reproduction command are
+in [CONTACT_GEOMETRY.md](CONTACT_GEOMETRY.md).
+
+**Physical finite-body comparison remains blocked:** no FE-derived compliance
+matrix or independent displacement benchmark was supplied. The synthetic
+operator is not an FE approximation, and dense matrix validation/application
+does not scale to the 769x577 EHL grid. Next, obtain a sourced finite-body
+compliance operator and independent displacement checks, then develop a
+scalable matrix-free or structured representation. Only after parity and
+grid tests should that operator be wired into EHL/JFO. Do not infer finite-body
+physics or alter the frozen EHL baselines from this dry-contact sensitivity
+study.
 
 The distinct dry classical line-contact mode is implemented and verified: it
 uses a 1-D cell-integrated logarithmic plane-strain operator, explicit N/m

@@ -371,8 +371,10 @@ norm bound in m/Pa. The compliance must be linear, self-adjoint and
 positive-semidefinite; externally supplied operators are responsible for
 that contract. `MatrixCompliance` validates a dense matrix shape, finite
 values, symmetry and positive semidefiniteness, and applies it to C-order
-`(ny,nx)` pressure fields. It is the interface for an externally supplied
-FE-derived or measured compliance matrix, not an FE solver.
+`(ny,nx)` pressure fields. Dense validation is deliberately capped at 1024
+pressure cells because both storage and spectral validation scale poorly.
+It is the interface for an externally supplied small-grid FE-derived or
+measured compliance matrix, not an FE solver or a production-grid operator.
 The default `HalfSpaceFFTCompliance` retains the existing FFT kernel and
 bound. `DirectHalfSpaceCompliance` explicitly builds the same cell-integrated
 influence coefficients for small reference grids, with a conservative norm
@@ -382,8 +384,9 @@ bound and bounded allocation.
 sensitivity model. It adds a rank-one positive correction to a matrix-backed
 reference compliance, concentrated in a configurable outer axial band:
 `C_synthetic=C_reference+peak_m_per_pa*w*w^T`. The normalized `w` is the
-outer-end indicator in `(ny,nx)` coordinates, and `peak_m_per_pa` is the
-synthetic end-added spectral displacement/pressure sensitivity. This operator
+fractional-cell-overlap weight across the outer axial end bands in `(ny,nx)`
+coordinates, and `peak_m_per_pa` is the synthetic end-added spectral
+displacement/pressure sensitivity. This operator
 is explicitly not a finite-roller FE result and must not be used to claim
 finite-body physics. The zero-correction limit matches the reference matrix;
 focused tests verify dense linearity, symmetry, PSD rejection, grid/spacing
@@ -392,6 +395,36 @@ compatibility, 100 N load closure and KKT convergence.
 No FE mesh, stiffness assembly, structural DOFs or finite-body solve is
 implemented. A future FE comparison must provide a complete validated matrix
 on the same cell grid, independent of this synthetic benchmark.
+
+The bounded comparison runner is
+`examples/run_synthetic_end_compliance.py`; reproduce it with
+`python -m examples.run_synthetic_end_compliance --output-dir <new-directory>`.
+It uses the frozen 100 N, 10 mm rolling radius, 1 mm length, 2 um C1 crown
+with outer-10% blend, and tilts `0, +/-0.5 mrad`. The CPU float64 dry-contact
+screens use `(nx,ny)=(17,25)` and `(17,33)`. The synthetic coefficient is
+`beta*||C_halfspace||_2`, with `beta=0, 0.1, 0.5`; beta is an arbitrary
+dimensionless sensitivity setting, not a material or FE parameter.
+
+On the finer 17x33 grid at `+0.5 mrad`, beta 0.1 and 0.5 changed dry-contact
+pressure by relative L2 `0.518% / 2.180%`, approach by `+0.609 / +2.565 nm`,
+peak pressure by `+0.0194% / +0.0804%`, and physical contact moment by
+`-0.608% / -2.560%`. The pressure centroid shifted toward the centre by
+`0.181 / 0.760 um`; negative-tilt fields mirror to relative L2 below
+`2.9e-15` and reverse moment. Force closes to floating-point precision and
+the largest KKT residual is `1.95e-6` (solver tolerance `2e-6`). Outermost
+axial-row load is zero; 1%-peak support clears the loaded/unloaded ends by
+2/3 cells on the fine grid. Axial-band and approach metrics change between
+the two coarse grids, so this is not a grid-converged end-compliance result.
+Small negative sampled gaps of order `1e-11 m` reflect the accepted dry
+contact KKT tolerance, not an EHL film-positivity test.
+
+This comparison only checks operator integration, bounded dry-contact
+response, load/KKT closure and reflection symmetry. It contains no Reynolds
+equation, JFO/mass audit, EHL film solution or finite-body physics. The
+correction was intentionally synthetic and cannot estimate real roller
+compliance. A physical comparison remains blocked on a sourced, independently
+validated FE-derived compliance matrix and a scalable operator representation
+for the production grid.
 
 The matched end-loading study and its failed finite-roller EHL gate are
 documented in [PHYSICS.md](PHYSICS.md) and [ROADMAP.md](ROADMAP.md).

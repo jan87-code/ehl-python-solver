@@ -133,6 +133,10 @@ class MatrixCompliance(ContactCompliance):
             raise ValueError("dx and dy must be positive finite metres")
         ny, nx = grid_shape
         count = ny * nx
+        if count > 1024:
+            raise MemoryError(
+                "dense compliance validation is limited to 1024 pressure cells"
+            )
         dense = np.asarray(matrix, dtype=np.float64)
         if dense.shape != (count, count):
             raise ValueError("matrix must have shape (ny*nx, ny*nx)")
@@ -150,15 +154,14 @@ class MatrixCompliance(ContactCompliance):
         ):
             raise ValueError("compliance matrix must be symmetric")
         dense = 0.5 * (dense + dense.T)
-        smallest = float(np.linalg.eigvalsh(dense)[0])
+        eigenvalues = np.linalg.eigvalsh(dense)
+        smallest = float(eigenvalues[0])
         eigenvalue_scale = max(
-            float(np.linalg.norm(dense, ord=2)),
+            abs(float(eigenvalues[-1])),
             np.finfo(np.float64).tiny,
         )
         if smallest < -1e-10 * eigenvalue_scale:
             raise ValueError("compliance matrix must be positive semidefinite")
-        if np.min(np.linalg.eigvalsh(dense)) < -1e-10 * eigenvalue_scale:
-            raise ValueError("compliance matrix remained negative after symmetry projection")
 
         self.shape = grid_shape
         self.backend = make_backend() if backend is None else backend
@@ -166,9 +169,7 @@ class MatrixCompliance(ContactCompliance):
         self.dy_m = float(dy)
         self._matrix_cpu = dense
         self._matrix = as_float64(dense, self.backend)
-        self._pressure_norm_bound_m_per_pa = float(
-            np.linalg.norm(dense, ord=2)
-        )
+        self._pressure_norm_bound_m_per_pa = max(float(eigenvalues[-1]), 0.0)
 
     @property
     def pressure_norm_bound_m_per_pa(self) -> float:
@@ -226,23 +227,31 @@ class SyntheticAxialEndCompliance(MatrixCompliance):
             or peak_m_per_pa < 0
         ):
             raise ValueError("peak_m_per_pa must be finite and nonnegative")
+        if not all(
+            hasattr(reference_compliance, name)
+            for name in ("shape", "dx_m", "dy_m", "backend", "_matrix_cpu")
+        ):
+            raise ValueError("reference_compliance must be matrix-backed")
         if (
-            getattr(reference_compliance, "shape", None) != grid_shape
+            reference_compliance.shape != grid_shape
             or not math.isclose(reference_compliance.dx_m, dx, rel_tol=1e-10)
             or not math.isclose(reference_compliance.dy_m, dy, rel_tol=1e-10)
         ):
             raise ValueError("reference_compliance must match grid and spacing")
-        if not hasattr(reference_compliance, "_matrix_cpu"):
-            raise ValueError("reference_compliance must be matrix-backed")
 
         edges = np.array([y[0] - spacing / 2, y[-1] + spacing / 2])
         length = float(edges[-1] - edges[0])
         end_width = end_fraction * length
-        axial_weight = np.where(
-            (y <= edges[0] + end_width) | (y >= edges[-1] - end_width),
-            1.0,
+        cell_lower, cell_upper = y - spacing / 2, y + spacing / 2
+        negative_overlap = np.maximum(
             0.0,
+            np.minimum(cell_upper, edges[0] + end_width) - cell_lower,
         )
+        positive_overlap = np.maximum(
+            0.0,
+            cell_upper - np.maximum(cell_lower, edges[-1] - end_width),
+        )
+        axial_weight = (negative_overlap + positive_overlap) / spacing
         weight = np.broadcast_to(axial_weight[:, None], grid_shape).reshape(-1)
         weight_norm = float(np.linalg.norm(weight))
         if weight_norm == 0:

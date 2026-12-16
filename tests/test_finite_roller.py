@@ -10,6 +10,7 @@ from ehl_solver.contact_compliance import (
 )
 from ehl_solver.dry_contact import solve_finite_roller_dry_contact
 from ehl_solver.elasticity import cell_integrated_kernel
+from ehl_solver.finite_roller_ehl import FiniteRollerEHLCase
 from ehl_solver.geometry import contact_geometry_from_config
 from ehl_solver.hertz import elliptical_point_contact
 from examples.run_roller_end_loading import band_loads, feature_cells, profiles
@@ -255,6 +256,13 @@ def test_matrix_compliance_reproduces_dense_reference_and_validates_contract():
             direct._matrix_cpu,
             memory_limit_bytes=1,
         )
+    with pytest.raises(MemoryError, match="1024 pressure cells"):
+        MatrixCompliance(
+            (33, 33),
+            dx,
+            dy,
+            np.empty((0, 0)),
+        )
 
 
 def test_synthetic_axial_end_compliance_is_zero_limit_and_changes_pressure():
@@ -314,6 +322,66 @@ def test_synthetic_axial_end_compliance_is_zero_limit_and_changes_pressure():
     assert baseline.loads.force_n == pytest.approx(100.0, rel=1e-14)
     assert comparison.loads.force_n == pytest.approx(100.0, rel=1e-14)
     assert comparison.relative_kkt_residual <= 1e-8
+
+
+@pytest.mark.parametrize("ny", [25, 33])
+def test_synthetic_end_compliance_preserves_frozen_tilt_mirror_symmetry(ny):
+    nx = 17
+    backend = make_backend("numpy")
+    case = FiniteRollerEHLCase(nx=nx, ny=ny, axial_tilt_rad=0.0)
+    x = np.linspace(-case.domain_half_width_x_m, case.domain_half_width_x_m, nx)
+    dy = case.roller_length_m / ny
+    y = -case.roller_length_m / 2 + (np.arange(ny) + 0.5) * dy
+    reference = DirectHalfSpaceCompliance(
+        (ny, nx),
+        x[1] - x[0],
+        dy,
+        case.contact_modulus_pa,
+        backend,
+    )
+    synthetic = SyntheticAxialEndCompliance(
+        (ny, nx),
+        x[1] - x[0],
+        dy,
+        y,
+        reference,
+        0.1 * np.linalg.norm(reference._matrix_cpu, ord=2),
+        backend=backend,
+    )
+
+    roots = []
+    for tilt in (5e-4, -5e-4):
+        tilted_case = FiniteRollerEHLCase(
+            nx=nx,
+            ny=ny,
+            axial_tilt_rad=tilt,
+        )
+        roots.append(
+            solve_finite_roller_dry_contact(
+                x,
+                y,
+                tilted_case.geometry(),
+                tilted_case.roller_length_m,
+                tilted_case.load_n,
+                tilted_case.contact_modulus_pa,
+                backend=backend,
+                compliance=synthetic,
+            )
+        )
+
+    positive, negative = roots
+    np.testing.assert_allclose(
+        positive.pressure_pa,
+        negative.pressure_pa[::-1],
+        rtol=2e-12,
+        atol=1e-5,
+    )
+    assert positive.loads.force_n == pytest.approx(100.0, rel=1e-12)
+    assert negative.loads.force_n == pytest.approx(100.0, rel=1e-12)
+    assert positive.loads.moment_x_n_m > 0
+    assert negative.loads.moment_x_n_m < 0
+    assert positive.relative_kkt_residual <= 2e-6
+    assert negative.relative_kkt_residual <= 2e-6
 
 
 def test_smooth_logarithmic_profile_is_bounded_monotone_and_c1():

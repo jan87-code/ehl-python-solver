@@ -391,10 +391,14 @@ verify the zero-correction limit, matrix-free action above 1024 pressure
 cells, NumPy/Torch CPU/CUDA parity where available, symmetry, load closure
 and KKT convergence.
 
-No FE mesh, stiffness assembly, structural DOFs or finite-body solve is
-implemented. A physical comparison still requires a sourced FE-derived
-compliance matrix or operator on the contact grid and independent displacement
-checks; the synthetic correction is not a substitute.
+A bounded, matrix-free 3-D FE reference for an idealized solid roller is now
+implemented in [`finite_body_compliance.py`](../src/ehl_solver/finite_body_compliance.py).
+It uses sparse linear-tetrahedron stiffness and returns pressure-to-opening
+displacement without forming a dense pressure-to-displacement matrix. This is
+a conditional surrogate, not a validated model of the actual shaft/bearing
+assembly: only the combined modulus is specified, so `nu=0.30` and the
+corresponding roller Young modulus are assumed; the entire centerline is
+bonded to an ideal rigid shaft.
 
 The bounded comparison runner is
 `examples/run_synthetic_end_compliance.py`; reproduce it with
@@ -421,12 +425,79 @@ sensitivity is not a grid-converged finite-body result. Small negative
 sampled gaps remain within dry-contact KKT tolerance and are not an EHL
 film-positivity test.
 
-This comparison only checks operator integration, bounded dry-contact
-response, load/KKT closure and reflection symmetry. It contains no Reynolds
-equation, JFO/mass audit, EHL film solution or finite-body physics. The
-correction was intentionally synthetic and cannot estimate real roller
-compliance. A physical comparison remains blocked on a sourced, independently
-validated FE-derived compliance operator and its displacement benchmark.
+This earlier synthetic comparison only checks operator integration, bounded
+dry-contact response, load/KKT closure and reflection symmetry. It contains no
+Reynolds equation, JFO/mass audit, EHL film solution or physical compliance
+estimate. The conditional FE reference described below does not remove the
+need for actual support/material data or independent displacement validation.
+
+## Conditional finite-roller FE reference (2026-12-16)
+
+[`run_finite_body_compliance.py`](../examples/run_finite_body_compliance.py)
+compares the solid-roller FE response with the existing combined half-space
+DC-FFT operator. The model uses `Rx=10 mm`, `L=1 mm`, the existing 2 um
+parabolic crown with smooth outer-10% blend, and `E*=113 GPa`. Because separate
+body properties and the shaft/bearing arrangement are unavailable, it assumes
+two equal isotropic bodies, chooses `nu=0.30`, derives roller
+`E=2*(1-nu^2)*E*=205.66 GPa`, and fully fixes the roller centerline to an ideal
+rigid shaft. The opposing body remains a half-space. Coordinates are
+`x=Rx*theta` along rolling and axial `y=0` at midspan; pressure is positive
+compressive, applied as inward surface traction, and returned opening
+displacement is positive opposite the FE outward normal motion.
+
+Conservative rectangular cell-overlap mapping of the accepted `+0.5 mrad`,
+100 N, 769x577 EHL pressure field preserved the integrated 100 N to roundoff
+on both 9x9 screening and 17x17 case grids. The source contained 70,056
+negative values, all below the explicit `1.21e-5 Pa` roundoff tolerance; they
+were set to zero before remapping. The FE model separately audits projected
+and curved-surface force, support reaction balance, free-DOF residual and
+six-mode rigid-body restraint.
+
+The 9x9 manufactured-patch mesh study used 4,587 / 14,649 / 28,623 DOFs.
+From medium to fine, combined FE-plus-counterface displacement changed by
+0.080% for the central patch, 0.066% uniform, 0.144% near-end, 0.056%
+asymmetric, and 0.099% for the coarse-remapped accepted EHL field. The
+17x17 accepted-field study refined radial layers at fixed surface grid:
+15,105 / 18,867 / 22,629 DOFs for 8 / 10 / 12 layers. The 10-to-12-layer
+combined-displacement change was 0.0275%; force-balance error stayed below
+`5.0e-12` and free-DOF residual below `8.8e-12`.
+
+The modeled finite-body response differs substantially from the half-space
+reference under these assumptions: combined displacement relative-L2
+differences on the fine 9x9 study were 48.9% central, 54.2% uniform, 53.2%
+near-end and 52.0% asymmetric. The 17x17 accepted-field comparison was 47.5%.
+This is evidence that the chosen finite-body/support surrogate is not
+interchangeable with the half-space operator; it is not evidence that the
+actual hardware has this response. The frozen-pressure correction has about
+464 nm center displacement and a center-aligned spatial range of approximately
+-4 to +294 nm. A center-aligned film minimum of 470 nm versus the original
+328 nm is only a single-shot shape diagnostic: no h0 adjustment, pressure
+update, load-balanced EHL solve or JFO audit was performed.
+
+A randomized, matrix-free range probe on the 81-cell delta operator found
+that a rank-16 output subspace still had 42% mean and 85% maximum relative
+held-out projection error. This bounded probe supplies no evidence for a
+useful low-rank correction; do not assume one. Keep the FE operator as a
+standalone reference and do not couple it into production EHL.
+
+The complete 71.2 s CPU run, meshes, audits and displacement fields are in the
+ignored
+[`../results/finite_body_fe_reference_20261216_150000/`](../results/finite_body_fe_reference_20261216_150000/)
+directory. Reproduce into a new output directory with:
+
+```powershell
+python examples/run_finite_body_compliance.py `
+  --ehl-fields results\finite_roller_moment_20261120_205804\B_positive_0p5_mrad_769x577\B_positive_0p5_mrad_769x577_fields.npz `
+  --output-dir results\finite_body_fe_reference_<new-run>
+```
+
+Tests cover rigid-body modes, affine-tetrahedron strain energy, force
+equilibrium, positivity/linearity, conservative mapping and its invalid-input
+gates, axial reflection symmetry, and mesh refinement. The result remains a
+conditional numerical reference only: independently validate displacement
+against a sourced analytical, measured or separately implemented FE solution
+and replace the assumed material/support data before using it to revise an
+EHL baseline or to construct `C_total=C_halfspace+Delta_C_finite`.
 
 The matched end-loading study and its failed finite-roller EHL gate are
 documented in [PHYSICS.md](PHYSICS.md) and [ROADMAP.md](ROADMAP.md).

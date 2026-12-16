@@ -326,12 +326,33 @@ external angular stiffness on the assumption that the intermediate branch
 is solved. The unresolved rolling-direction pressure spike remains separate
 from this gate.
 
-**Next justified physical comparison:** prioritize a finite-body/FE compliance
-comparison at the frozen prescribed tilts. Before adding an
-alpha-dependent external moment law, resolve the intermediate-target
-active-set/line-search stagnation and obtain independently supported
-structural stiffness and rest-angle inputs. No finite-body model or external
-structural coupling was implemented in this milestone.
+**Finite-body reference milestone:** a bounded CPU 3-D sparse tetrahedral
+operator and frozen-pressure comparison have now been implemented for the
+100 N, `+0.5 mrad` roller case. The assumed solid-cylinder model, conservative
+pressure mapping, force/reaction and free-residual checks, mesh sensitivity,
+half-space comparison and matrix-free delta-range probe are documented in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md) and
+[`PHYSICS.md`](PHYSICS.md). The modeled combined displacement differs from
+half-space by about 46-54% on the tested fields; radial refinement of the
+17x17 accepted-pressure case changes by 0.0275% from 10 to 12 layers.
+
+**Qualification boundary:** this does not establish actual finite-body
+compliance. Separate material constants, the roller/shaft construction and
+bearing/support constraints are unavailable; `nu=0.30` and a perfectly bonded
+rigid centerline are explicit surrogates. No independent displacement
+benchmark exists, and the frozen-pressure film adjustment was not re-solved
+for force, Reynolds or JFO closure. A rank-16 matrix-free range probe still
+has 42% mean / 85% maximum held-out error, so there is no evidence for a useful
+low-rank `Delta_C_finite`. Do not couple the reference to production EHL or
+change accepted baselines.
+
+**Next justified physical work:** obtain actual roller, shaft and support
+geometry/material data, then independently verify FE displacement (including
+support sensitivity) before considering a validated matrix-free correction
+`C_total=C_halfspace+Delta_C_finite`. Preserve the production half-space
+backend until this gate passes. External angular-stiffness coupling remains
+deferred: the intermediate moment target is still unaccepted, and structural
+stiffness/rest-angle data are not specified.
 
 The compliance interface supports dense `MatrixCompliance` for small validated
 operators (capped at 1024 pressure cells), and matrix-free `RankOneCompliance`
@@ -347,15 +368,13 @@ change the dry pressure by `2.17%/5.94%` relative L2 and contact moment by
 sensitivity only; it is not finite-body evidence or an EHL comparison. Full
 results and reproduction command are in [CONTACT_GEOMETRY.md](CONTACT_GEOMETRY.md).
 
-**Physical finite-body comparison remains blocked:** no sourced FE-derived
-compliance matrix/operator or independent displacement benchmark was supplied.
-The synthetic update is not an FE approximation. The next physical step is to
-obtain that validated operator and displacement reference, check it against
-direct FE displacements on small grids, then preserve its action in a scalable
-matrix-free or structured representation. Only after CPU/backend parity and
-grid tests should it be coupled to dry contact and subsequently EHL/JFO. Do not
-infer finite-body physics or alter frozen EHL baselines from the synthetic
-sensitivity study.
+The synthetic update remains only a dry-contact software sensitivity probe;
+it is not an FE approximation. A conditional FE reference now exists, but it
+has not passed independent displacement validation and does not represent
+documented shaft/bearing hardware. Do not infer actual finite-body physics or
+alter frozen EHL baselines from either the synthetic sensitivity study or the
+current assumed-support FE comparison. See the finite-body qualification
+boundary above.
 
 The distinct dry classical line-contact mode is implemented and verified: it
 uses a 1-D cell-integrated logarithmic plane-strain operator, explicit N/m

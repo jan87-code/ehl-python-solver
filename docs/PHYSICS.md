@@ -4120,7 +4120,77 @@ KKT tolerance and say nothing about EHL film positivity.
 
 The reproducer is
 `python -m examples.run_synthetic_end_compliance --output-dir <new-directory>`.
-No Reynolds/JFO calculation was made. Physical finite-body comparison remains
-blocked on an independently sourced FE compliance operator and displacement
-benchmark; synthetic sensitivity must not be used to adjust the frozen EHL
-results.
+No Reynolds/JFO calculation was made. The synthetic sensitivity does not
+estimate finite-body compliance. An idealized FE screening is now documented
+below, but validation for actual hardware remains blocked on independently
+verified material/support data and a displacement benchmark; neither study
+should be used to adjust the frozen EHL results.
+
+## Conditional finite-body FE reference (2026-12-16)
+
+A bounded 3-D sparse linear-tetrahedron FE operator is implemented in
+[`finite_body_compliance.py`](../src/ehl_solver/finite_body_compliance.py).
+Its public action is `delta = compliance.apply(pressure_pa)`, with pressure in
+Pa and positive output in metres of gap opening. The stiffness is sparse and
+factorized once; no dense pressure-to-displacement matrix is formed. This is a
+CPU float64 reference, bounded to 1,024 pressure cells and 30,000 DOFs, and is
+not connected to the production half-space EHL solver.
+
+The idealized body is a solid cylinder with nominal `Rx=10 mm`, `L=1 mm` and
+surface radius `Rx-g(y)` using the existing 2 um parabolic crown and smooth
+outer-10% blend. EHL `x` maps to cylinder arc length `Rx*theta`; pressure is
+mapped conservatively as a cell-average and applied as inward traction over
+curved surface triangles. Returned cell-center displacement is
+`-u dot n`, positive opposite the outward normal. The undeformed cylinder is
+the datum. The centerline is fully bonded to an ideal rigid shaft, with one
+additional back-side tangential restraint; this support is an assumption, not
+specified hardware.
+
+Only the combined modulus `E*=113 GPa` is available. The conditional material
+surrogate assumes two equal isotropic bodies, chooses `nu=0.30`, derives roller
+`E=2*(1-nu^2)*E*=205.66 GPa`, and models the counterface as a half-space with
+effective modulus `2*E*`. Separate roller/counterface properties, shaft
+geometry and bearing support stiffness are unknown. The actual roller
+construction and load path are therefore not validated.
+
+The reproducible CPU study is
+[`run_finite_body_compliance.py`](../examples/run_finite_body_compliance.py),
+using the accepted 100 N, `+0.5 mrad`, 769x577 pressure field. Conservative
+remapping preserved integrated load to roundoff on 9x9 and 17x17 grids. Small
+negative source pressures (70,056 cells, magnitudes below `1.21e-5 Pa`) were
+explicitly treated as roundoff and set to zero.
+
+For four 9x9 manufactured loads and the coarse-remapped EHL load, the
+medium-to-fine mesh change in combined FE-plus-counterface displacement was
+0.056-0.144% (fine mesh: 9,541 nodes, 51,660 tetrahedra, 28,623 DOFs).
+For the 17x17 accepted EHL field, radial 8/10/12 meshes had 15,105/18,867/
+22,629 DOFs; the 10-to-12 change was 0.0275% relative L2. The fine-mesh
+force-balance error was below `5.0e-12`, and free-DOF residual below
+`8.8e-12`; all six rigid modes were removed.
+
+Compared with the existing combined half-space DC-FFT, the fine 9x9
+combined-displacement relative-L2 differences were 48.9% central, 54.2%
+uniform, 53.2% near-end and 52.0% asymmetric. The 17x17 accepted-field
+difference was 47.5%. Thus this *assumed* finite cylinder/support model has a
+materially different compliance response from the half-space approximation.
+The result cannot establish that the real roller does: geometry, material and
+support assumptions remain unresolved, and there is no independent
+displacement reference yet.
+
+The frozen-pressure shape diagnostic found approximately 464 nm correction at
+the rolling/axial center and a center-aligned compliance-change range of
+approximately -4 to +294 nm. The postprocessed center-aligned minimum film
+was 470 nm versus 328 nm in the accepted field. This operation only
+interpolates a displacement difference onto a fixed-pressure archive after
+subtracting its center value; it does not solve force closure, update
+pressure, adjust `h0`, or verify Reynolds/JFO. It is not a new EHL prediction.
+
+A randomized matrix-free output-range experiment on the 81-cell delta
+operator had 42% mean and 85% maximum held-out projection error at rank 16.
+This limited probe provides no evidence that the finite-body correction is
+usefully low rank; no compression is adopted. The full 71.2 s CPU report and
+fields are in the ignored
+[`../results/finite_body_fe_reference_20261216_150000/`](../results/finite_body_fe_reference_20261216_150000/).
+Until independent displacement validation and actual support/material inputs
+are available, retain the half-space solver as production, keep this FE
+operator as a conditional reference, and do not alter frozen EHL baselines.

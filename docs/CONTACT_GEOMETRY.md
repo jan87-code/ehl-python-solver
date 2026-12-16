@@ -499,6 +499,58 @@ against a sourced analytical, measured or separately implemented FE solution
 and replace the assumed material/support data before using it to revise an
 EHL baseline or to construct `C_total=C_halfspace+Delta_C_finite`.
 
+### Balanced opposing-load support sensitivity (2026-12-16)
+
+The rigid-centerline case above remains unchanged as the numerical reference.
+A second mode uses exactly six scalar displacement constraints (three at the
+midspan centerline node, two at the front-surface node and one at a side
+surface node) solely to remove the six rigid-body modes. The 100 N contact
+pressure is balanced by nonnegative normal pressure on the unloaded wrap
+`cos(theta)<0.2`. Its distribution minimizes area-weighted pressure-squared
+norm subject to closure of all three force and three moment components. This
+is a mechanically balanced opposing-load surrogate, not a bearing contact
+law or claimed hardware support.
+
+The raw displacement comparison includes the finite body's arbitrary
+translation/tilt datum. To compare elastic shapes, the least-squares normal
+displacement plane `a+b*x+c*y` is removed from each FE-minus-half-space
+difference. For the fine 9x9 grid (28,623 DOFs), relative-L2 results are:
+
+| Pressure field | Rigid-centerline vs half-space, raw | Balanced vs half-space, raw | Balanced vs half-space, plane removed | Balanced vs rigid, plane removed |
+|---|---:|---:|---:|---:|
+| Central | 48.87% | 33.49% | 4.87% | 0.0077% |
+| Near loaded end | 53.17% | 28.91% | 8.89% | 0.0460% |
+| Asymmetric/tilted | 51.97% | 33.11% | 5.60% | 0.0152% |
+
+Thus most of the previously reported ~50% raw discrepancy is an affine
+translation/tilt datum effect: after balancing and plane removal, 4.9-8.9%
+relative-L2 shape difference remains, an 83-90% reduction in relative-L2
+magnitude (not an additive physical decomposition). The rigid-to-balanced
+shape difference is below 0.05% for these cases, although their raw fields
+differ substantially. The remaining shape difference is conditional on the
+idealized cylinder and the chosen opposing-pressure support distribution; it
+is not independently validated finite-body truth and may still matter for
+film predictions.
+
+Force/moment closure for the balanced load pair is below `4.0e-15` relative
+force and `6.0e-17` relative moment (moment scaled by `F*Rx`). Minimal-pin
+reaction balance is below `8.0e-12` for force and `3.5e-11` for moment; the
+free-DOF residual is below `2.2e-11`. Maximum absolute applied-wrench
+residuals are `7.9e-13 N` and `5.9e-17 N m`; pin reactions are below
+`7.9e-10 N` and `3.5e-11 N m`. From medium to fine, balanced total
+displacement changes by 0.094% central, 1.547% near-end and 0.324% asymmetric.
+The near-end case is the least converged of this bounded sequence.
+
+The optimized opposing scalar pressure loads were 127.5 N, 306.9 N and
+169.4 N, with peaks 6.91, 129.33 and 24.74 MPa, respectively. These scalar
+integrals exceed the 100 N vector resultant because the wrap normals vary;
+the large near-end value underscores that the optimized distribution is not
+a substitute for actual bearing/contact geometry. The 91.0 s CPU run and
+per-mesh audits/fields are in the ignored
+[`../results/finite_body_support_sensitivity_20261216_111500/`](../results/finite_body_support_sensitivity_20261216_111500/)
+directory. This result narrows the source of the previous discrepancy but
+does not qualify production finite-body compliance.
+
 The matched end-loading study and its failed finite-roller EHL gate are
 documented in [PHYSICS.md](PHYSICS.md) and [ROADMAP.md](ROADMAP.md).
 

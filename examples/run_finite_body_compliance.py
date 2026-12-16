@@ -159,6 +159,32 @@ def _displacement_metrics(reference, candidate):
     }
 
 
+def _datum_aligned_metrics(reference, candidate, x_m, y_m):
+    """Compare raw fields and fields after removing a best-fit offset and tilt."""
+    raw_metrics = _displacement_metrics(reference, candidate)
+    xx, yy = np.meshgrid(x_m, y_m)
+    design = np.column_stack((np.ones(xx.size), xx.ravel(), yy.ravel()))
+    difference = (candidate - reference).ravel()
+    offset_m, slope_x, slope_y = np.linalg.lstsq(design, difference, rcond=None)[0]
+    fitted_plane = (design @ np.array((offset_m, slope_x, slope_y))).reshape(
+        reference.shape
+    )
+    aligned_metrics = _displacement_metrics(
+        reference,
+        candidate - fitted_plane,
+    )
+    return {
+        "raw": raw_metrics,
+        "datum_aligned": aligned_metrics,
+        "removed_normal_displacement_plane": {
+            "offset_m": float(offset_m),
+            "slope_x_m_per_m": float(slope_x),
+            "slope_y_m_per_m": float(slope_y),
+            "fit_basis": "1, x, y; equivalent normal translation and two small tilts",
+        },
+    }
+
+
 def _assess_delta_range(
     compliance,
     halfspace_combined,
@@ -300,7 +326,7 @@ def run(output_dir: Path, ehl_fields_path: Path):
         2.0 * case.contact_modulus_pa,
     )
     report = {
-        "study": "ideal_rigid_axis_supported_finite_roller_FE_reference",
+        "study": "finite_roller_FE_support_condition_sensitivity",
         "status": "conditional_surrogate_not_actual_bearing_assembly_validation",
         "backend": "NumPy/SciPy CPU float64 sparse linear tetrahedral FE",
         "array_order": "(ny,nx)",
@@ -344,6 +370,27 @@ def run(output_dir: Path, ehl_fields_path: Path):
                 "stiffness and mating-body geometry are not specified"
             ),
         },
+        "support_sensitivity": {
+            "reference_mode": (
+                "existing fully fixed centerline plus one back-side tangential "
+                "restraint, retained unchanged"
+            ),
+            "balanced_mode": (
+                "six scalar pin constraints remove only the six rigid modes; "
+                "a nonnegative normal-pressure distribution on the unloaded "
+                "wrap with cos(theta)<0.2 is optimized to close the contact "
+                "force and moment"
+            ),
+            "opposing_pressure_objective": (
+                "minimize area-weighted pressure-squared norm subject to exact "
+                "six-component wrench balance; this is a balanced surrogate, "
+                "not a bearing contact law"
+            ),
+            "datum_alignment": (
+                "fit and remove the least-squares normal-displacement plane "
+                "a+b*x+c*y before comparing elastic shape"
+            ),
+        },
         "grid_mapping": {
             "input_archive": str(ehl_fields_path),
             "input_grid_shape_yx": list(ehl_fields["pressure_pa"].shape),
@@ -378,9 +425,17 @@ def run(output_dir: Path, ehl_fields_path: Path):
         "mesh_levels": {},
         "cases": {},
         "mesh_convergence": {},
+        "balanced_support_mesh_levels": {},
+        "balanced_support_mesh_convergence": {},
     }
 
     previous_total = {}
+    balanced_total_by_level = {}
+    support_cases = (
+        "central_patch",
+        "near_loaded_end_patch",
+        "asymmetric_tilted_patch",
+    )
     for level in MESH_LEVELS:
         level_name = level["name"]
         construction_started = time.perf_counter()
@@ -420,6 +475,14 @@ def run(output_dir: Path, ehl_fields_path: Path):
                     halfspace_displacement,
                     total_displacement,
                 ),
+                "combined_FE_plus_counterface_vs_halfspace_with_datum_alignment": (
+                    _datum_aligned_metrics(
+                        halfspace_displacement,
+                        total_displacement,
+                        x_m,
+                        y_m,
+                    )
+                ),
                 "FE_apply_seconds": apply_seconds,
                 "force_audit": compliance.last_audit.__dict__,
             }
@@ -436,6 +499,83 @@ def run(output_dir: Path, ehl_fields_path: Path):
                     difference_m=total_displacement - halfspace_displacement,
                 )
 
+        balanced_setup_started = time.perf_counter()
+        balanced_compliance = FiniteRollerFECompliance(
+            x_m,
+            y_m,
+            radius_m=case.radius_x_m,
+            length_m=case.roller_length_m,
+            combined_modulus_pa=case.contact_modulus_pa,
+            poisson_ratio=0.30,
+            axial_profile=case.geometry().components[0].axial_profile_m,
+            radial_layers=level["radial_layers"],
+            surface_subdivisions=level["surface_subdivisions"],
+            outer_sectors=level["outer_sectors"],
+            support_mode="minimal",
+        )
+        balanced_setup_seconds = time.perf_counter() - balanced_setup_started
+        balanced_total_by_level[level_name] = {}
+        report["balanced_support_mesh_levels"][level_name] = {
+            **balanced_compliance.mesh_summary,
+            "support_dofs": int(balanced_compliance._fixed_dofs.size),
+            "rigid_body_mode_rank": balanced_compliance._rigid_body_mode_rank,
+            "setup_and_factorization_seconds": balanced_setup_seconds,
+            "cases": {},
+        }
+        for case_name in support_cases:
+            pressure = all_cases[case_name]
+            apply_started = time.perf_counter()
+            balanced_roller = balanced_compliance.apply_balanced(pressure)
+            apply_seconds = time.perf_counter() - apply_started
+            balanced_total = balanced_roller + halfspace_counterface(pressure)
+            halfspace_displacement = halfspace_combined(pressure)
+            rigid_total = previous_total[level_name][case_name]
+            balanced_total_by_level[level_name][case_name] = balanced_total
+            report["balanced_support_mesh_levels"][level_name]["cases"][
+                case_name
+            ] = {
+                "combined_FE_plus_counterface_vs_halfspace": (
+                    _datum_aligned_metrics(
+                        halfspace_displacement,
+                        balanced_total,
+                        x_m,
+                        y_m,
+                    )
+                ),
+                "balanced_vs_rigid_centerline": _datum_aligned_metrics(
+                    rigid_total,
+                    balanced_total,
+                    x_m,
+                    y_m,
+                ),
+                "FE_apply_and_balance_seconds": apply_seconds,
+                "balanced_load_audit": (
+                    balanced_compliance.last_balanced_support_audit.__dict__
+                ),
+                "FE_force_and_moment_audit": balanced_compliance.last_audit.__dict__,
+            }
+            if level_name == MESH_LEVELS[-1]["name"]:
+                np.savez_compressed(
+                    output_dir / f"{case_name}_balanced_support_fine.npz",
+                    x_m=x_m,
+                    y_m=y_m,
+                    pressure_pa=pressure,
+                    halfspace_displacement_m=halfspace_displacement,
+                    rigid_centerline_displacement_m=rigid_total,
+                    balanced_roller_displacement_m=balanced_roller,
+                    balanced_total_displacement_m=balanced_total,
+                    opposing_pressure_pa=balanced_compliance.last_opposing_pressure_pa,
+                    opposing_theta_segments=np.asarray(
+                        [
+                            (start, end)
+                            for start, end, _ in balanced_compliance._theta_segments
+                        ]
+                    ),
+                    opposing_y_segments=np.asarray(
+                        [(start, end) for start, end, _ in balanced_compliance._y_segments]
+                    ),
+                )
+
     coarse_name, medium_name, fine_name = (level["name"] for level in MESH_LEVELS)
     for case_name in all_cases:
         report["mesh_convergence"][medium_name][case_name] = _displacement_metrics(
@@ -445,6 +585,19 @@ def run(output_dir: Path, ehl_fields_path: Path):
         report["mesh_convergence"][fine_name][case_name] = _displacement_metrics(
             previous_total[medium_name][case_name],
             previous_total[fine_name][case_name],
+        )
+    for case_name in support_cases:
+        report["balanced_support_mesh_convergence"].setdefault(
+            medium_name, {}
+        )[case_name] = _displacement_metrics(
+            balanced_total_by_level[coarse_name][case_name],
+            balanced_total_by_level[medium_name][case_name],
+        )
+        report["balanced_support_mesh_convergence"].setdefault(
+            fine_name, {}
+        )[case_name] = _displacement_metrics(
+            balanced_total_by_level[medium_name][case_name],
+            balanced_total_by_level[fine_name][case_name],
         )
 
     compression_started = time.perf_counter()

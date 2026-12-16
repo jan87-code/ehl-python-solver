@@ -6,10 +6,13 @@ from ehl_solver.finite_body_compliance import (
     _tetrahedron_stiffness,
 )
 from ehl_solver.finite_roller_ehl import FiniteRollerEHLCase
-from examples.run_finite_body_compliance import conservative_resample
+from examples.run_finite_body_compliance import (
+    _datum_aligned_metrics,
+    conservative_resample,
+)
 
 
-def _small_fe(radial_layers=4, surface_subdivisions=1):
+def _small_fe(radial_layers=4, surface_subdivisions=1, support_mode="rigid_centerline"):
     case = FiniteRollerEHLCase(nx=9, ny=9)
     nx = ny = 5
     x = np.linspace(-case.domain_half_width_x_m, case.domain_half_width_x_m, nx)
@@ -26,6 +29,7 @@ def _small_fe(radial_layers=4, surface_subdivisions=1):
         radial_layers=radial_layers,
         surface_subdivisions=surface_subdivisions,
         outer_sectors=8,
+        support_mode=support_mode,
     )
     return case, compliance, x, y
 
@@ -190,6 +194,69 @@ def test_symmetric_pressure_produces_symmetric_finite_body_displacement():
     opening = compliance.apply(pressure)
 
     assert np.linalg.norm(opening - opening[::-1]) / np.linalg.norm(opening) < 1e-12
+
+
+def test_balanced_opposing_pressures_close_wrench_with_minimal_constraints():
+    case, compliance, x, y = _small_fe(support_mode="minimal")
+    xx, yy = np.meshgrid(x, y)
+    central = np.exp(-0.5 * ((xx / 80e-6) ** 2 + (yy / 150e-6) ** 2))
+    near_end = np.exp(
+        -0.5 * ((xx / 90e-6) ** 2 + ((yy - 0.4 * case.half_length_m) / 80e-6) ** 2)
+    )
+    asymmetric = np.exp(
+        -0.5 * ((xx / 90e-6) ** 2 + ((yy + 0.1 * case.roller_length_m) / 150e-6) ** 2)
+    ) * (1.0 - 0.4 * yy / case.half_length_m)
+    pressures = []
+    for field in (central, near_end, asymmetric):
+        pressures.append(
+            field
+            * (
+                case.load_n
+                / (np.sum(field) * compliance.dx_m * compliance.dy_m)
+            )
+        )
+
+    assert compliance._fixed_dofs.size == 6
+    assert compliance.mesh_summary["degrees_of_freedom"] > compliance._fixed_dofs.size
+    assert compliance._rigid_body_mode_rank == 6
+    with pytest.raises(ValueError, match="requires apply_balanced"):
+        compliance.apply(np.ones(compliance.shape))
+    for pressure in pressures:
+        opening = compliance.apply_balanced(pressure)
+        audit = compliance.last_balanced_support_audit
+        assert np.all(np.isfinite(opening))
+        assert audit.force_balance_relative_error < 1e-8
+        assert audit.moment_balance_relative_error < 1e-8
+        assert audit.optimizer_equality_relative_residual < 1e-8
+        assert audit.opposing_scalar_load_n > 0
+        assert audit.opposing_peak_pressure_pa > 0
+        assert np.all(compliance.last_opposing_pressure_pa >= 0)
+        assert compliance.last_audit.force_balance_relative_error < 1e-8
+        assert compliance.last_audit.moment_balance_relative_error < 1e-8
+        assert compliance.last_audit.free_dof_residual_relative < 1e-8
+
+
+def test_balanced_apply_requires_minimal_support_mode():
+    _, compliance, _, _ = _small_fe()
+    with pytest.raises(ValueError, match="support_mode='minimal'"):
+        compliance.apply_balanced(np.ones(compliance.shape))
+
+
+def test_datum_alignment_removes_normal_translation_and_two_tilts():
+    x = np.linspace(-2e-4, 2e-4, 5)
+    y = np.linspace(-4e-4, 4e-4, 5)
+    xx, yy = np.meshgrid(x, y)
+    reference = np.exp(-((xx / 1e-4) ** 2 + (yy / 2e-4) ** 2))
+    candidate = reference + 300e-9 - 2e-4 * xx + 4e-4 * yy
+
+    metrics = _datum_aligned_metrics(reference, candidate, x, y)
+
+    assert metrics["raw"]["relative_l2"] > 1e-8
+    assert metrics["datum_aligned"]["relative_l2"] < 1e-12
+    plane = metrics["removed_normal_displacement_plane"]
+    assert plane["offset_m"] == pytest.approx(300e-9, abs=2e-18)
+    assert plane["slope_x_m_per_m"] == pytest.approx(-2e-4, abs=1e-12)
+    assert plane["slope_y_m_per_m"] == pytest.approx(4e-4, abs=1e-12)
 
 
 def test_finite_roller_fe_displacement_mesh_refinement_contracts():

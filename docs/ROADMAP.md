@@ -339,20 +339,29 @@ half-space by about 46-54% on the tested fields; radial refinement of the
 **Qualification boundary:** this does not establish actual finite-body
 compliance. Separate material constants, the roller/shaft construction and
 bearing/support constraints are unavailable; `nu=0.30` and a perfectly bonded
-rigid centerline are explicit surrogates. No independent displacement
-benchmark exists, and the frozen-pressure film adjustment was not re-solved
-for force, Reynolds or JFO closure. A rank-16 matrix-free range probe still
-has 42% mean / 85% maximum held-out error, so there is no evidence for a useful
-low-rank `Delta_C_finite`. Do not couple the reference to production EHL or
-change accepted baselines.
+rigid centerline are explicit surrogates. A bounded opposing-pressure model
+now closes force and moment with six rigid-mode pins. For the tested fields,
+removing a best-fit displacement plane reduces the rigid-support ~49-53%
+relative-L2 discrepancy to 4.9-8.9% (an 83-90% reduction in relative-L2
+magnitude, not an additive decomposition); aligned rigid-versus-balanced
+shape changes are below 0.05%. The near-end balanced case changes 1.55% from
+medium to fine and remains the least converged. These results separate
+datum/support effects numerically but do not validate actual finite-body
+compliance. No independent displacement benchmark exists, and the
+frozen-pressure film adjustment was not re-solved for force, Reynolds or JFO
+closure. A rank-16 matrix-free range probe still has 42% mean / 85% maximum
+held-out error, so there is no evidence for a useful low-rank
+`Delta_C_finite`. Do not couple the reference to production EHL or change
+accepted baselines.
 
-**Next justified physical work:** obtain actual roller, shaft and support
-geometry/material data, then independently verify FE displacement (including
-support sensitivity) before considering a validated matrix-free correction
-`C_total=C_halfspace+Delta_C_finite`. Preserve the production half-space
-backend until this gate passes. External angular-stiffness coupling remains
-deferred: the intermediate moment target is still unaccepted, and structural
-stiffness/rest-angle data are not specified.
+**Next justified physical work:** obtain actual roller, shaft and bearing
+geometry/material data, including the supported contact region and load path.
+Replace the optimized broad-wrap pressure surrogate with that measured or
+specified support condition and independently verify displacement before
+considering `C_total=C_halfspace+Delta_C_finite`. Preserve the production
+half-space backend until this gate passes. External angular-stiffness coupling
+remains deferred: the intermediate moment target is still unaccepted, and
+structural stiffness/rest-angle data are not specified.
 
 The compliance interface supports dense `MatrixCompliance` for small validated
 operators (capped at 1024 pressure cells), and matrix-free `RankOneCompliance`

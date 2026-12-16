@@ -4194,3 +4194,45 @@ fields are in the ignored
 Until independent displacement validation and actual support/material inputs
 are available, retain the half-space solver as production, keep this FE
 operator as a conditional reference, and do not alter frozen EHL baselines.
+
+### Balanced opposing-load support sensitivity (2026-12-16)
+
+The rigid-centerline model remains the reference. A separate minimal-pin
+variant fixes only six scalar DOFs to remove rigid translation/rotation and
+applies nonnegative opposing normal pressure over the unloaded circumferential
+wrap (`cos(theta)<0.2`). The opposing pressure is selected by minimizing its
+area-weighted squared norm subject to exact force and moment closure. It
+represents a balanced support surrogate; it does not model a measured shaft,
+bearing or contact law.
+
+Raw FE-minus-half-space relative-L2 differences were 48.87%, 53.17% and
+51.97% for central, near-end and asymmetric pressure fields with the rigid
+centerline. With balanced loads they were 33.49%, 28.91% and 33.11%. Removing
+the least-squares normal-displacement plane `a+b*x+c*y` reduced the balanced
+shape differences to 4.87%, 8.89% and 5.60%. Balanced-versus-rigid aligned
+shape differences were only 0.0077%, 0.0460% and 0.0152%, respectively. For
+these fields, most of the old ~50% raw discrepancy is an offset/tilt datum
+effect, not a change in the aligned elastic shape from the support condition.
+The relative-L2 magnitude falls by 83-90% (not an additive physical
+decomposition). The remaining 5-9% is nonzero and could matter for film
+calculations, but is conditional on the assumed geometry and balancing
+distribution.
+
+The balanced load pair closes force below `4.0e-15` relative and moment below
+`6.0e-17` relative when normalized by `F*Rx`; reactions at the six numerical
+pins remain below `8.0e-12` and `3.5e-11` in those normalized force/moment
+measures. Absolute applied-wrench residuals are below `7.9e-13 N` and
+`5.9e-17 N m`; pin reactions are below `7.9e-10 N` and `3.5e-11 N m`.
+Medium-to-fine displacement changes are 0.094%, 1.547% and 0.324% for the
+central, near-end and asymmetric cases. The near-end shape is the least
+converged. The opposing support pressure integrates to 127-307 N of scalar
+normal load, with a 129 MPa maximum in the near-end case; these are properties
+of the optimization surrogate, not inferred bearing loads.
+
+The runner reports raw and plane-aligned differences, opposing-pressure
+fields, mesh convergence and all wrench/reaction residuals in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md). This comparison does not provide
+an independent displacement benchmark or identify the actual support
+condition. Preserve the half-space production default and obtain roller/shaft
+geometry, material constants, bearing contact region and load path before
+making a physical finite-body claim or coupling this operator into EHL.

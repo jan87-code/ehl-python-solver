@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from math import isfinite
 
 import numpy as np
+from scipy.optimize import linprog, minimize
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import splu
 
@@ -17,10 +18,31 @@ class FiniteBodyAudit:
     projected_pressure_force_n: float
     curved_surface_normal_force_n: float
     applied_force_vector_n: tuple[float, float, float]
+    applied_moment_vector_nm: tuple[float, float, float]
     support_reaction_vector_n: tuple[float, float, float]
+    support_reaction_moment_vector_nm: tuple[float, float, float]
     force_balance_relative_error: float
+    moment_balance_relative_error: float
     free_dof_residual_relative: float
     rigid_body_mode_rank: int
+
+
+@dataclass(frozen=True)
+class BalancedSupportAudit:
+    """Wrench closure and opposing pressure details for a balanced load pair."""
+
+    contact_force_n: tuple[float, float, float]
+    contact_moment_nm: tuple[float, float, float]
+    opposing_force_n: tuple[float, float, float]
+    opposing_moment_nm: tuple[float, float, float]
+    residual_force_n: tuple[float, float, float]
+    residual_moment_nm: tuple[float, float, float]
+    force_balance_relative_error: float
+    moment_balance_relative_error: float
+    opposing_scalar_load_n: float
+    opposing_peak_pressure_pa: float
+    active_opposing_patch_count: int
+    optimizer_equality_relative_residual: float
 
 
 def _tetrahedron_stiffness(
@@ -68,8 +90,12 @@ class FiniteRollerFECompliance:
     """Pressure-to-opening map for a sparse, small 3-D roller FE reference.
 
     The body is a solid circular cylinder whose outer radius follows
-    ``radius_m - axial_profile(y)``. A rigid axle is assumed perfectly bonded
-    along the cylinder axis; one back-side tangential DOF prevents free spin.
+    ``radius_m - axial_profile(y)``. The default ``rigid_centerline`` mode
+    bonds the axis to an ideal rigid shaft; ``minimal`` mode removes only the
+    six rigid modes and requires :meth:`apply_balanced` to add an opposing
+    pressure field with matching force and moment. Neither support mode
+    represents documented hardware.
+
     The roller is one of two equal isotropic bodies. Its Young modulus is
     calibrated from the combined Hertz modulus so its half-space compliance
     would be half the existing combined half-space compliance.
@@ -92,6 +118,7 @@ class FiniteRollerFECompliance:
         surface_subdivisions: int = 1,
         outer_sectors: int = 8,
         maximum_dofs: int = 30000,
+        support_mode: str = "rigid_centerline",
     ):
         self.x_m = np.asarray(x_centers_m, dtype=np.float64)
         self.y_m = np.asarray(y_centers_m, dtype=np.float64)
@@ -122,6 +149,10 @@ class FiniteRollerFECompliance:
             raise ValueError("poisson_ratio must lie strictly between -1 and 0.5")
         if not callable(axial_profile):
             raise ValueError("axial_profile must be callable")
+        if support_mode not in ("rigid_centerline", "minimal"):
+            raise ValueError(
+                "support_mode must be 'rigid_centerline' or 'minimal'"
+            )
         for value, name in (
             (radial_layers, "radial_layers"),
             (surface_subdivisions, "surface_subdivisions"),
@@ -150,6 +181,7 @@ class FiniteRollerFECompliance:
         )
         self.radial_layers = radial_layers
         self.surface_subdivisions = surface_subdivisions
+        self.support_mode = support_mode
         self.shape = (self.y_m.size, self.x_m.size)
         self.dx_m = float(self.x_m[1] - self.x_m[0])
         self.dy_m = float(self.y_m[1] - self.y_m[0])
@@ -207,6 +239,8 @@ class FiniteRollerFECompliance:
 
         self._cell_normals, self._cell_surface_areas = self._surface_cell_geometry()
         self.last_audit: FiniteBodyAudit | None = None
+        self.last_balanced_support_audit: BalancedSupportAudit | None = None
+        self.last_opposing_pressure_pa: np.ndarray | None = None
 
     @staticmethod
     def _cell_edges(centers: np.ndarray) -> np.ndarray:
@@ -373,13 +407,34 @@ class FiniteRollerFECompliance:
 
     def _make_support_dofs(self):
         centerline = self._node_ids[:, 0, 0]
-        fixed = list((3 * centerline[:, None] + np.arange(3)).reshape(-1))
-        back_angle_index = int(np.argmin(np.abs(self._theta_nodes_rad + np.pi)))
         middle_y_index = int(np.argmin(np.abs(self._y_nodes_m)))
-        back_surface_node = int(
-            self._node_ids[middle_y_index, self.radial_layers, back_angle_index]
-        )
-        fixed.append(3 * back_surface_node)
+        if self.support_mode == "rigid_centerline":
+            fixed = list((3 * centerline[:, None] + np.arange(3)).reshape(-1))
+            back_angle_index = int(np.argmin(np.abs(self._theta_nodes_rad + np.pi)))
+            back_surface_node = int(
+                self._node_ids[middle_y_index, self.radial_layers, back_angle_index]
+            )
+            fixed.append(3 * back_surface_node)
+        else:
+            center_node = int(centerline[middle_y_index])
+            front_angle_index = int(np.argmin(np.abs(self._theta_nodes_rad)))
+            side_angle_index = int(
+                np.argmin(np.abs(self._theta_nodes_rad - np.pi / 2.0))
+            )
+            front_node = int(
+                self._node_ids[middle_y_index, self.radial_layers, front_angle_index]
+            )
+            side_node = int(
+                self._node_ids[middle_y_index, self.radial_layers, side_angle_index]
+            )
+            fixed = [
+                3 * center_node,
+                3 * center_node + 1,
+                3 * center_node + 2,
+                3 * front_node,
+                3 * front_node + 1,
+                3 * side_node + 1,
+            ]
         fixed_dofs = np.unique(np.asarray(fixed, dtype=np.int64))
 
         coordinates = self._coordinates_m
@@ -470,16 +525,16 @@ class FiniteRollerFECompliance:
             normal = -normal
         return 0.5 * magnitude, normal
 
-    def apply(self, pressure_pa: np.ndarray) -> np.ndarray:
-        """Return opening displacement [m] at EHL cell centers for pressure [Pa]."""
+    def _validate_pressure(self, pressure_pa: np.ndarray) -> np.ndarray:
         pressure = np.asarray(pressure_pa, dtype=np.float64)
         if pressure.shape != self.shape:
             raise ValueError(f"pressure_pa must have shape {self.shape} (ny,nx)")
         if not np.all(np.isfinite(pressure)) or np.any(pressure < 0):
             raise ValueError("pressure_pa must be finite and nonnegative")
+        return pressure
 
+    def _contact_pressure_force(self, pressure: np.ndarray):
         force = np.zeros(self.ndof, dtype=np.float64)
-        projected_force = float(np.sum(pressure) * self.dx_m * self.dy_m)
         scalar_surface_force = 0.0
         for y_segment_index, (_, _, j) in enumerate(self._y_segments):
             for theta_segment_index, (_, _, i) in enumerate(self._theta_segments):
@@ -496,34 +551,195 @@ class FiniteRollerFECompliance:
                     for node in triangle:
                         force[3 * node : 3 * node + 3] += nodal_force
                     scalar_surface_force += p * area
+        return force, scalar_surface_force
 
+    def _wrench(self, nodal_force: np.ndarray):
+        force_vectors = nodal_force.reshape(-1, 3)
+        total_force = np.sum(force_vectors, axis=0)
+        total_moment = np.sum(
+            np.cross(self._coordinates_m, force_vectors),
+            axis=0,
+        )
+        return total_force, total_moment
+
+    def _opposing_pressure_candidates(self):
+        candidates = []
+        for y_segment_index in range(len(self._y_segments)):
+            for theta_segment_index, (theta_start, theta_end, rolling_cell) in enumerate(
+                self._theta_segments
+            ):
+                if rolling_cell >= 0 or np.cos(0.5 * (theta_start + theta_end)) >= 0.2:
+                    continue
+                area_total = 0.0
+                force_per_pressure = np.zeros(3, dtype=np.float64)
+                moment_per_pressure = np.zeros(3, dtype=np.float64)
+                nodes = self._surface_quad_nodes(
+                    y_segment_index,
+                    theta_segment_index,
+                )
+                for triangle in self._surface_triangles(nodes, y_segment_index):
+                    area, normal = self._triangle_area_normal(triangle)
+                    points = self._coordinates_m[np.asarray(triangle, dtype=np.int64)]
+                    centroid = np.mean(points, axis=0)
+                    force_per_pressure -= area * normal
+                    moment_per_pressure -= area * np.cross(centroid, normal)
+                    area_total += area
+                candidates.append(
+                    (
+                        y_segment_index,
+                        theta_segment_index,
+                        area_total,
+                        force_per_pressure,
+                        moment_per_pressure,
+                    )
+                )
+        if not candidates:
+            raise RuntimeError("no opposing surface patches are available for load balance")
+        return candidates
+
+    def _balanced_opposing_pressure(self, contact_wrench: np.ndarray):
+        candidates = self._opposing_pressure_candidates()
+        areas = np.asarray([item[2] for item in candidates], dtype=np.float64)
+        force_per_load = np.column_stack(
+            [
+                np.concatenate((item[3], item[4])) / item[2]
+                for item in candidates
+            ]
+        )
+        wrench_scale = np.concatenate(
+            (np.ones(3), np.full(3, 1.0 / self.radius_m))
+        )
+        scaled_matrix = wrench_scale[:, None] * force_per_load
+        scaled_target = -wrench_scale * contact_wrench
+        initial = linprog(
+            np.ones(len(candidates), dtype=np.float64),
+            A_eq=scaled_matrix,
+            b_eq=scaled_target,
+            bounds=(0.0, None),
+            method="highs",
+        )
+        if not initial.success:
+            raise RuntimeError(
+                "nonnegative opposing pressures cannot balance the contact wrench: "
+                f"{initial.message}"
+            )
+
+        force_scale = max(
+            float(np.linalg.norm(contact_wrench[:3])),
+            np.finfo(np.float64).tiny,
+        )
+        area_scale = float(np.mean(areas))
+        initial_scaled = initial.x / force_scale
+        target_scaled = scaled_target / force_scale
+        pressure_energy_weights = area_scale / areas
+        balanced = minimize(
+            lambda values: 0.5
+            * float(np.dot(pressure_energy_weights * values, values)),
+            initial_scaled,
+            jac=lambda values: pressure_energy_weights * values,
+            bounds=[(0.0, None)] * len(candidates),
+            constraints={
+                "type": "eq",
+                "fun": lambda values: scaled_matrix @ values - target_scaled,
+                "jac": lambda _values: scaled_matrix,
+            },
+            method="SLSQP",
+            options={"ftol": 1e-12, "maxiter": 1000},
+        )
+        if not balanced.success:
+            raise RuntimeError(
+                "smooth positive opposing-pressure balance failed: "
+                f"{balanced.message}"
+            )
+        scalar_loads = balanced.x * force_scale
+        pressures = scalar_loads / areas
+        equality_residual = scaled_matrix @ balanced.x - target_scaled
+        relative_residual = float(
+            np.linalg.norm(equality_residual)
+            / max(
+                np.linalg.norm(target_scaled),
+                np.finfo(np.float64).tiny,
+            )
+        )
+        if relative_residual > 1e-8 or np.any(pressures < 0):
+            raise RuntimeError(
+                "opposing-pressure optimizer failed the force/moment closure gate: "
+                f"relative residual={relative_residual:.3e}"
+            )
+
+        force = np.zeros(self.ndof, dtype=np.float64)
+        pressure_field = np.zeros(
+            (len(self._y_segments), len(self._theta_segments)),
+            dtype=np.float64,
+        )
+        scalar_surface_force = 0.0
+        for pressure, candidate in zip(pressures, candidates, strict=True):
+            y_segment_index, theta_segment_index = candidate[:2]
+            pressure_field[y_segment_index, theta_segment_index] = pressure
+            nodes = self._surface_quad_nodes(
+                y_segment_index,
+                theta_segment_index,
+            )
+            for triangle in self._surface_triangles(nodes, y_segment_index):
+                area, normal = self._triangle_area_normal(triangle)
+                nodal_force = -pressure * area / 3.0 * normal
+                for node in triangle:
+                    force[3 * node : 3 * node + 3] += nodal_force
+                scalar_surface_force += pressure * area
+        return force, pressure_field, scalar_surface_force, relative_residual
+
+    def _solve_displacement(
+        self,
+        pressure: np.ndarray,
+        nodal_force: np.ndarray,
+        scalar_surface_force: float,
+        *,
+        balance_force_scale: float,
+        balance_moment_scale: float,
+    ) -> np.ndarray:
+        projected_force = float(np.sum(pressure) * self.dx_m * self.dy_m)
         displacement = np.zeros(self.ndof, dtype=np.float64)
         displacement[self._free_dofs] = self._factor.solve(
-            force[self._free_dofs]
+            nodal_force[self._free_dofs]
         )
-        residual = self._stiffness @ displacement - force
-        reaction_vector = np.zeros_like(force)
+        residual = self._stiffness @ displacement - nodal_force
+        reaction_vector = np.zeros_like(nodal_force)
         reaction_vector[self._fixed_dofs] = residual[self._fixed_dofs]
-        reactions = reaction_vector.reshape(-1, 3).sum(axis=0)
-        applied = force.reshape(-1, 3).sum(axis=0)
+        reactions, reaction_moment = self._wrench(reaction_vector)
+        applied, applied_moment = self._wrench(nodal_force)
         balance = float(
             np.linalg.norm(applied + reactions)
-            / max(np.linalg.norm(applied), np.finfo(np.float64).tiny)
+            / max(balance_force_scale, np.finfo(np.float64).tiny)
+        )
+        moment_balance = float(
+            np.linalg.norm(applied_moment + reaction_moment)
+            / max(balance_moment_scale, np.finfo(np.float64).tiny)
         )
         free_residual = float(
             np.linalg.norm(residual[self._free_dofs])
-            / max(np.linalg.norm(force[self._free_dofs]), np.finfo(np.float64).tiny)
+            / max(
+                np.linalg.norm(nodal_force[self._free_dofs]),
+                np.finfo(np.float64).tiny,
+            )
         )
         self.last_audit = FiniteBodyAudit(
             projected_pressure_force_n=projected_force,
             curved_surface_normal_force_n=scalar_surface_force,
             applied_force_vector_n=tuple(float(value) for value in applied),
+            applied_moment_vector_nm=tuple(float(value) for value in applied_moment),
             support_reaction_vector_n=tuple(float(value) for value in reactions),
+            support_reaction_moment_vector_nm=tuple(
+                float(value) for value in reaction_moment
+            ),
             force_balance_relative_error=balance,
+            moment_balance_relative_error=moment_balance,
             free_dof_residual_relative=free_residual,
             rigid_body_mode_rank=self._rigid_body_mode_rank,
         )
 
+        return displacement
+
+    def _opening_from_displacement(self, displacement: np.ndarray) -> np.ndarray:
         opening = np.empty(self.shape, dtype=np.float64)
         for j in range(self.shape[0]):
             for i in range(self.shape[1]):
@@ -564,6 +780,79 @@ class FiniteRollerFECompliance:
                     np.dot(center_displacement, self._cell_normals[j, i])
                 )
         return opening
+
+    def apply(self, pressure_pa: np.ndarray) -> np.ndarray:
+        """Return opening displacement [m] at EHL cell centers for pressure [Pa]."""
+        if self.support_mode != "rigid_centerline":
+            raise ValueError(
+                "minimal-support mode requires apply_balanced to close force and moment"
+            )
+        pressure = self._validate_pressure(pressure_pa)
+        contact_force, scalar_surface_force = self._contact_pressure_force(pressure)
+        self.last_balanced_support_audit = None
+        self.last_opposing_pressure_pa = None
+        contact_wrench = self._wrench(contact_force)
+        return self._opening_from_displacement(
+            self._solve_displacement(
+                pressure,
+                contact_force,
+                scalar_surface_force,
+                balance_force_scale=float(np.linalg.norm(contact_wrench[0])),
+                balance_moment_scale=float(
+                    np.linalg.norm(contact_wrench[0]) * self.radius_m
+                ),
+            )
+        )
+
+    def apply_balanced(self, pressure_pa: np.ndarray) -> np.ndarray:
+        """Apply contact pressure and optimized opposing surface pressure [Pa]."""
+        if self.support_mode != "minimal":
+            raise ValueError("apply_balanced requires support_mode='minimal'")
+        pressure = self._validate_pressure(pressure_pa)
+        contact_force, contact_scalar_load = self._contact_pressure_force(pressure)
+        contact_force_vector, contact_moment_vector = self._wrench(contact_force)
+        contact_wrench = np.concatenate((contact_force_vector, contact_moment_vector))
+        opposing_force, opposing_pressure, opposing_scalar_load, optimizer_residual = (
+            self._balanced_opposing_pressure(contact_wrench)
+        )
+        opposing_force_vector, opposing_moment_vector = self._wrench(opposing_force)
+        total_force = contact_force + opposing_force
+        total_scalar_load = contact_scalar_load + opposing_scalar_load
+        force_residual = contact_force_vector + opposing_force_vector
+        moment_residual = contact_moment_vector + opposing_moment_vector
+        force_scale = max(
+            float(np.linalg.norm(contact_force_vector)),
+            np.finfo(np.float64).tiny,
+        )
+        moment_scale = max(
+            force_scale * self.radius_m,
+            np.finfo(np.float64).tiny,
+        )
+        self.last_opposing_pressure_pa = opposing_pressure
+        displacement = self._solve_displacement(
+            pressure,
+            total_force,
+            total_scalar_load,
+            balance_force_scale=force_scale,
+            balance_moment_scale=moment_scale,
+        )
+        self.last_balanced_support_audit = BalancedSupportAudit(
+            contact_force_n=tuple(float(value) for value in contact_force_vector),
+            contact_moment_nm=tuple(float(value) for value in contact_moment_vector),
+            opposing_force_n=tuple(float(value) for value in opposing_force_vector),
+            opposing_moment_nm=tuple(float(value) for value in opposing_moment_vector),
+            residual_force_n=tuple(float(value) for value in force_residual),
+            residual_moment_nm=tuple(float(value) for value in moment_residual),
+            force_balance_relative_error=float(np.linalg.norm(force_residual) / force_scale),
+            moment_balance_relative_error=float(
+                np.linalg.norm(moment_residual) / moment_scale
+            ),
+            opposing_scalar_load_n=opposing_scalar_load,
+            opposing_peak_pressure_pa=float(np.max(opposing_pressure)),
+            active_opposing_patch_count=int(np.count_nonzero(opposing_pressure)),
+            optimizer_equality_relative_residual=optimizer_residual,
+        )
+        return self._opening_from_displacement(displacement)
 
     @property
     def mesh_summary(self) -> dict[str, int | float]:

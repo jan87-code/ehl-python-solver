@@ -427,10 +427,20 @@ solve. Never use these checkpoints as moment-function values. The run is
 inconclusive about whether the prescribed-
 tilt inner solver can converge; it was stopped for resources, not numerical
 failure. At the last resource snapshot the process used about 26.6 GB resident
-and 49.7 GB private memory, with 4.6 GB system RAM free. Preserve only the
-accepted zero and endpoint roots as qualified. A future retry needs
-sufficient memory and must finish the same inner solve and its independent
-gates before any bracketed scalar moment iteration. Details:
+and 49.7 GB private memory, with 4.6 GB system RAM free. A separate CPU
+preflight confirms checkpoint 014 is finite and field-feasible as an initial
+guess, but it is not an exact solver-session resume and is far from accepted:
+local mass error is `1.60e-1`, maximum complementarity is `5.99e-2`, and the
+14 accepted corrections reduced aggregate residual L2 by only 26.2% while
+local mass worsened. The restart-60 GMRES basis is `410.5 MiB`, the retained
+history vector/mask payload is about `1.03 GB`, and SuperLU factor memory was
+not measured; a later idle snapshot had only 3.9 GB more free RAM than the
+observed process RSS. Do not resume yet. Before reconsidering, instrument
+sparse factor fill and peak RSS and reduce retained history copies without
+losing scalar failure diagnostics. Preserve only the accepted zero and
+endpoint roots as qualified; any future retry must use the same equations
+and full independent gates, and no checkpoint may be used as a
+moment-function value. Detailed restart, convergence and memory evidence:
 [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
 **Finite-body reference milestone:** a bounded CPU 3-D sparse tetrahedral

@@ -792,11 +792,86 @@ interior field with the simultaneous solver is possible. The observed runtime
 is incomplete and is not a matched performance comparison with the accepted
 simultaneous endpoints.
 
-If resumed, continue the same `alpha=+0.25 mrad` inner solve from its latest
-saved state only as an initial guess, with adequate memory headroom and the
-same equations and gates. Compute its outer moment value only after the
-solver and independent CPU audits accept the root; only then may a bounded
-bracketed scalar solve use it.
+#### Checkpoint 014 restart and resource assessment
+
+Checkpoint 014 is a finite, strictly field-feasible initial guess: a fresh
+`LimitedLoadProbe` returned `feasible=True` for the saved 882,051-value
+float64 state. Its minimum film is `3.85666e-7 m`, theta spans `0.05694` to
+`1`, and the minimum pressure (`-7.17e-13 Pa`) is within the existing
+roundoff feasibility allowance. A fresh residual evaluation, which did not
+calculate contact moment, returned evaluator-scaled mass L2/L-infinity
+residuals `1.9825 / 0.2589`, complementarity L-infinity `0.1257`, and zero
+force residual. This establishes that the checkpoint can be used as a seed;
+it is not a converged or accepted state.
+
+The saved audits show why continuing is not justified yet. Across the 14
+accepted corrections, the aggregate nonlinear residual L2 fell from `2.7186`
+after correction 1 to `2.0063` after correction 14 (26.2%). Accepted step
+fractions were `0.5` and `0.125` for the first two corrections, then only
+`0.00121`–`0.00358` (median over all 14: `0.00269`). Relative global mass
+balance improved from `9.62e-2` to `4.21e-2`, but local mass balance worsened
+from `3.78e-2` to `1.60e-1` (after peaking at `1.84e-1`); the final local
+error is about `1.6e9` times the unchanged `1e-10` gate. Maximum
+complementarity is `5.99e-2`, versus approximately zero initially. Force
+closure and field feasibility do not compensate for these mass/JFO failures.
+The next correction had no accepted line-search step when the process stopped.
+
+The checkpoint is not a full solver-session restart. Passing it through
+`solve_limited_load(initial_state=...)` copies and validates the state, resets
+the correction counter to zero, and rebuilds the residual/preconditioner; it
+does not restore the interrupted line search, GMRES vectors, or history. It
+would not repeat the 14 completed updates if used as the new initial state,
+but it would recompute the unfinished correction from scratch. A future retry
+that honors the original 30-correction cap should explicitly allow at most 16
+additional corrections; leaving the default at 30 would expand the total
+work budget. No such retry was launched, and none of these checkpoints was
+used as an outer moment evaluation.
+
+The saved heartbeat records accepted step fractions and aggregate correction
+metrics, but not rejected-trial fractions/reasons or the full in-memory
+Newton history. It records 71 matrix assemblies, CPU SuperLU factorizations,
+and linear validations across the completed and interrupted corrections.
+Matrix assembly took `2.88`–`18.46 s` (median `4.54 s`, total `404 s`);
+SuperLU factorization took `18.70`–`78.73 s` (median `24.84 s`, total
+`2,315 s`), and total preconditioner setup was `2,342 s`. Factor `nnz(L)`
+and `nnz(U)` and per-factor peak RSS were not recorded, so the factorization
+memory cannot be separated from other temporary/native allocations.
+
+For the 882,051-entry system, one float64 state vector is `7,056,408` bytes.
+Restart-60 GMRES allocates a single `(n, 61)` basis of `430,440,888` bytes
+(`410.5 MiB`); its conservative workspace admission estimate is
+`917,452,112` bytes (`874.9 MiB`). This 1 GiB workspace setting does not cap
+the host-side SuperLU factor memory. The in-memory history also retains a
+guide, active mask, and solved direction per linear model; for 71 models these
+payloads are approximately `1.03 GB` (`0.96 GiB`), excluding other arrays and
+allocator overhead. The solver's failure exception deep-copies this history,
+which can transiently duplicate those vectors. Checkpoint files themselves
+contain only the state and audit and are not the source of the high RSS.
+
+The stopped process reached about `26.6 GB` resident / `49.7 GB` private
+memory, with `4.6 GB` physical RAM free. A later idle-system snapshot showed
+`30.5 GB` free of `63.2 GB`; repeating the observed resident peak would leave
+only `3.9 GB` before accounting for peak variation. The remaining 16
+corrections would require roughly 82–128 more factorization attempts if the
+observed 5.1 models/correction or the bounded maximum of 8 models/correction
+persists. At the measured mean factorization time, that is about 45–70
+minutes for SuperLU alone; GMRES, residuals, nonlinear trials, setup and
+audits add to this. These are workload estimates, not a runtime or memory
+guarantee.
+
+Before any retry, retain scalar per-model diagnostics while avoiding
+unnecessary in-memory copies of old guide/mask/direction arrays, and record
+the sparse input and L/U nonzero counts plus process peak RSS around
+factorization. A restart-30 GMRES basis would be about `208.6 MiB` with a
+`471.1 MiB` admission estimate, but its convergence and total memory/runtime
+effects have not been tested; validate that on a bounded saved-state
+correction before relying on it. The memory gate must account for host
+SuperLU, not only device workspace. The current evidence therefore supports
+preserving checkpoint 014 as a feasible seed, but not resuming now: local
+mass and JFO behavior remain far from acceptance, and the factorization peak
+is unmeasured. Keep only the zero and endpoint roots qualified. Any future
+outer `Mx(alpha)` evaluation must wait until the inner root and independent
+CPU acceptance audit pass.
 
 Dry-contact solvers optionally accept `ContactCompliance` with grid shape,
 spacing, backend, a pressure-to-displacement callable and a safe L2 operator

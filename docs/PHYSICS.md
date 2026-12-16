@@ -652,13 +652,22 @@ CPU audit. Its checkpoints are intermediate iterates only; do not use them
 for moment interpolation. No Brent evaluations or nested root were completed.
 
 This is inconclusive about numerical inner-solver failure: the run was
-resource-interrupted, not rejected by a final nonlinear gate. The observed
-process memory reached about 26.6 GB resident / 49.7 GB private with 4.6 GB
-system RAM free. Keep the existing endpoints as the only qualified roots.
-Before resuming, ensure adequate memory; retain the same force-controlled
-equations, full acceptance gates and CPU audit, then evaluate `Mx` only for an
-accepted prescribed-tilt root. The detailed stop point is recorded in
-[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+resource-interrupted, not rejected by a final nonlinear gate. Checkpoint 014
+is finite and strictly field-feasible as a new initial guess, but its local
+mass error is `1.60e-1` (about `1.6e9` times the unchanged gate), maximum
+complementarity is `5.99e-2`, and accepted step fractions had fallen to
+`0.00121`–`0.00358`. The 14 corrections reduced aggregate nonlinear residual
+L2 by only 26.2%, while local mass balance worsened from `3.78e-2`; do not
+resume on this evidence. A new call would rebuild the preconditioner and
+restart its correction counter, not restore the interrupted line search.
+Memory measurements show `26.6 GB` process RSS, a restart-60 GMRES basis of
+`410.5 MiB`, about `1.03 GB` of retained per-model guide/mask/direction
+payload, and unmeasured SuperLU factor memory. The existing 1 GiB workspace
+limit does not cap host factorization memory. Keep the checkpoints as
+unaccepted diagnostic states, do not evaluate `Mx` from them, and require
+factor-memory instrumentation, adequate headroom, and unchanged final gates
+before any future retry. Detailed metrics and bounded memory-reduction
+options are in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
 The compliance interface is now matrix-ready for a supplied dense operator:
 `MatrixCompliance` validates shape, symmetry and positive semidefiniteness.

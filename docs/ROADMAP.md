@@ -333,28 +333,29 @@ active-set/line-search stagnation and obtain independently supported
 structural stiffness and rest-angle inputs. No finite-body model or external
 structural coupling was implemented in this milestone.
 
-The compliance interface now supports a dense matrix-backed operator:
-`MatrixCompliance` enforces finite values, matching grid shape and spacing,
-symmetry and positive semidefiniteness, with dense validation capped at 1024
-cells. `SyntheticAxialEndCompliance` adds a rank-one axial-end correction over
-the half-space matrix for dry-contact sensitivity only. The bounded campaign
-ran frozen `0, +/-0.5 mrad` geometries at 17x25 and 17x33, and its fields
-mirror to relative L2 below `2.9e-15`; load closes to floating-point
-precision. At 17x33, synthetic corrections equal to 10% and 50% of the
-half-space spectral norm changed positive-tilt moment by `-0.608%` and
-`-2.560%`. The two coarse grids show end-band and approach changes and do not
-establish grid convergence. Full evidence and the reproduction command are
-in [CONTACT_GEOMETRY.md](CONTACT_GEOMETRY.md).
+The compliance interface supports dense `MatrixCompliance` for small validated
+operators (capped at 1024 pressure cells), and matrix-free `RankOneCompliance`
+updates to any `ContactCompliance` reference. The synthetic axial-end probe
+now uses this matrix-free form with the FFT half-space reference. Its bounded
+dry-contact campaign covers frozen `0, +/-0.5 mrad` geometries on 33x65 and
+65x129 grids (8,385 cells at the larger grid), with 18 accepted roots. The
+largest relative load error is `2.84e-15`, largest KKT residual is
+`1.999e-6` against `2e-6`, and mirrored pressure fields agree below
+`1.53e-14` relative L2. At 65x129 and +0.5 mrad, arbitrary 10%/50% updates
+change the dry pressure by `2.17%/5.94%` relative L2 and contact moment by
+`-1.03%/-3.46%`. This tests scalable operator plumbing and dry-contact
+sensitivity only; it is not finite-body evidence or an EHL comparison. Full
+results and reproduction command are in [CONTACT_GEOMETRY.md](CONTACT_GEOMETRY.md).
 
-**Physical finite-body comparison remains blocked:** no FE-derived compliance
-matrix or independent displacement benchmark was supplied. The synthetic
-operator is not an FE approximation, and dense matrix validation/application
-does not scale to the 769x577 EHL grid. Next, obtain a sourced finite-body
-compliance operator and independent displacement checks, then develop a
-scalable matrix-free or structured representation. Only after parity and
-grid tests should that operator be wired into EHL/JFO. Do not infer finite-body
-physics or alter the frozen EHL baselines from this dry-contact sensitivity
-study.
+**Physical finite-body comparison remains blocked:** no sourced FE-derived
+compliance matrix/operator or independent displacement benchmark was supplied.
+The synthetic update is not an FE approximation. The next physical step is to
+obtain that validated operator and displacement reference, check it against
+direct FE displacements on small grids, then preserve its action in a scalable
+matrix-free or structured representation. Only after CPU/backend parity and
+grid tests should it be coupled to dry contact and subsequently EHL/JFO. Do not
+infer finite-body physics or alter frozen EHL baselines from the synthetic
+sensitivity study.
 
 The distinct dry classical line-contact mode is implemented and verified: it
 uses a 1-D cell-integrated logarithmic plane-strain operator, explicit N/m

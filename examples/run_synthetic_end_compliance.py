@@ -1,7 +1,6 @@
-"""Compare synthetic axial-end compliance with the frozen dry half-space cases.
+"""Compare a synthetic matrix-free axial-end update with frozen dry cases.
 
 The correction is a sensitivity probe only, not a finite-body or FE model.
-This intentionally small CPU campaign bounds dense-matrix allocation.
 """
 
 from __future__ import annotations
@@ -15,13 +14,13 @@ import numpy as np
 
 from ehl_solver.backend import make_backend
 from ehl_solver.contact_compliance import (
-    DirectHalfSpaceCompliance,
+    HalfSpaceFFTCompliance,
     SyntheticAxialEndCompliance,
 )
 from ehl_solver.dry_contact import solve_finite_roller_dry_contact
 from ehl_solver.finite_roller_ehl import FiniteRollerEHLCase
 
-GRIDS = ((17, 25), (17, 33))
+GRIDS = ((33, 65), (65, 129))
 TILTS_RAD = (0.0, 5e-4, -5e-4)
 CORRECTION_FRACTIONS = (0.0, 0.1, 0.5)
 
@@ -60,23 +59,21 @@ def _solve_case(nx, ny, tilt_rad, correction_fraction, backend):
     dy = case.roller_length_m / ny
     y_m = -case.roller_length_m / 2 + (np.arange(ny) + 0.5) * dy
     dx = float(x_m[1] - x_m[0])
-    reference = DirectHalfSpaceCompliance(
+    reference = HalfSpaceFFTCompliance(
         (ny, nx),
         dx,
         dy,
         case.contact_modulus_pa,
         backend,
     )
-    reference_spectral_norm = float(
-        np.linalg.norm(reference._matrix_cpu, ord=2)
-    )
+    reference_norm_bound = reference.pressure_norm_bound_m_per_pa
     compliance = SyntheticAxialEndCompliance(
         (ny, nx),
         dx,
         dy,
         y_m,
         reference,
-        correction_fraction * reference_spectral_norm,
+        correction_fraction * reference_norm_bound,
         end_fraction=0.1,
         backend=backend,
     )
@@ -104,13 +101,13 @@ def _solve_case(nx, ny, tilt_rad, correction_fraction, backend):
     )
     metrics = {
         "tilt_rad": tilt_rad,
-        "synthetic_correction_fraction_of_reference_spectral_norm": (
+        "synthetic_correction_fraction_of_reference_norm_bound": (
             correction_fraction
         ),
         "synthetic_correction_peak_m_per_pa": (
-            correction_fraction * reference_spectral_norm
+            correction_fraction * reference_norm_bound
         ),
-        "reference_spectral_norm_m_per_pa": reference_spectral_norm,
+        "reference_pressure_norm_bound_m_per_pa": reference_norm_bound,
         "load_n": result.loads.force_n,
         "relative_load_error": abs(result.loads.force_n - case.load_n) / case.load_n,
         "contact_moment_x_n_m": result.loads.moment_x_n_m,
@@ -140,6 +137,7 @@ def _solve_case(nx, ny, tilt_rad, correction_fraction, backend):
 
 
 def run(output_dir: Path):
+    campaign_started = time.perf_counter()
     output_dir.mkdir(parents=True, exist_ok=False)
     backend = make_backend("numpy")
     report = {
@@ -150,11 +148,14 @@ def run(output_dir: Path):
         "pressure_unit": "Pa",
         "length_unit": "m",
         "load_unit": "N",
-        "axial_refinement_grids_nx_ny": [list(grid) for grid in GRIDS],
+        "grid_refinement_nx_ny": [list(grid) for grid in GRIDS],
+        "maximum_grid_pressure_cells": max(nx * ny for nx, ny in GRIDS),
+        "dense_compliance_matrix_materialized": False,
         "tilts_rad": list(TILTS_RAD),
         "correction_fractions": list(CORRECTION_FRACTIONS),
         "correction_definition": (
-            "C=C_halfspace+fraction*||C_halfspace||_2*w*w.T; "
+            "C=C_halfspace+fraction*B_C*w*w.T, where B_C is the FFT "
+            "pressure-to-displacement norm upper bound; "
             "w is the normalized fractional-cell-overlap weight of the "
             "outer axial 10% bands"
         ),
@@ -169,7 +170,7 @@ def run(output_dir: Path):
         "cases": {},
         "mirror_comparisons": {},
         "changes_from_half_space": {},
-        "axial_refinement_changes": {},
+        "grid_refinement_changes": {},
     }
     archived = {}
     for nx, ny in GRIDS:
@@ -294,16 +295,16 @@ def run(output_dir: Path):
 
     coarse_key = f"{GRIDS[0][0]}x{GRIDS[0][1]}"
     fine_key = f"{GRIDS[1][0]}x{GRIDS[1][1]}"
-    report["axial_refinement_changes"] = {}
+    report["grid_refinement_changes"] = {}
     for tilt_rad in TILTS_RAD:
         tilt_key = f"{tilt_rad:+.7f}"
-        report["axial_refinement_changes"][tilt_key] = {}
+        report["grid_refinement_changes"][tilt_key] = {}
         for correction_fraction in CORRECTION_FRACTIONS:
             correction_key = f"{correction_fraction:.3f}"
             coarse = report["cases"][coarse_key][tilt_key][correction_key]
             fine = report["cases"][fine_key][tilt_key][correction_key]
             coarse_moment = coarse["contact_moment_x_n_m"]
-            report["axial_refinement_changes"][tilt_key][correction_key] = {
+            report["grid_refinement_changes"][tilt_key][correction_key] = {
                 "approach_change_nm": (
                     fine["approach_m"] - coarse["approach_m"]
                 )
@@ -335,6 +336,13 @@ def run(output_dir: Path):
                 "relative_kkt_residual_fine": fine["relative_kkt_residual"],
             }
 
+    report["total_solver_seconds"] = sum(
+        case["solve_seconds"]
+        for grid_cases in report["cases"].values()
+        for tilt_cases in grid_cases.values()
+        for case in tilt_cases.values()
+    )
+    report["campaign_wall_seconds"] = time.perf_counter() - campaign_started
     (output_dir / "report.json").write_text(
         json.dumps(report, indent=2, allow_nan=False) + "\n",
         encoding="utf-8",

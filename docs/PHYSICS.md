@@ -4090,3 +4090,37 @@ A guarded secant initialization now closes exact MC endpoints at 50 N on
 33x33, 65x65 and 129x129 with unchanged independent acceptance; see
 [LIMITED_ENDPOINT.md](LIMITED_ENDPOINT.md). Spatial/physical accuracy and
 broader-load robustness remain distinct open requirements.
+
+## Matrix-free synthetic compliance screening (2026-12-16)
+
+`RankOneCompliance` adds `gamma*w*(w.T*p)` to any `ContactCompliance`
+reference without forming a dense matrix. `w` is unit discrete-L2 normalized;
+therefore the update norm is `gamma` and the combined norm bound is the
+reference bound plus `gamma`. `SyntheticAxialEndCompliance` applies this
+form only as an arbitrary dry-contact sensitivity probe. It does not represent
+FE or finite-body compliance.
+
+The CPU float64 campaign reran 18 frozen dry-contact cases at 100 N and
+`0, +/-0.5 mrad` on `(nx,ny)=33x65` and `65x129`, with corrections of zero,
+10%, and 50% of the FFT reference norm upper bound. The larger grid has 8,385
+pressure cells, above the 1,024-cell dense validation limit, and no dense
+compliance matrix was materialized. All cases close force to a maximum
+relative error of `2.84e-15`; maximum KKT residual is `1.999e-6` at the
+existing `2e-6` tolerance. Mirrored pressure fields agree below
+`1.53e-14` relative L2 with contact-moment sign reversal. The 18 solver
+calls total `17.50 s` within a `17.77 s` campaign wall time; these are CPU
+dry-contact timings, not a GPU speedup or an EHL performance result.
+
+On the 65x129 `+0.5 mrad` grid, the 10% and 50% arbitrary updates change
+pressure by `2.166%` and `5.937%` relative L2, approach by `+1.158 nm` and
+`+3.211 nm`, and contact moment by `-1.026%` and `-3.457%`. Two-grid approach
+changes are `0.49-1.29 nm`; the study is not a converged physical compliance
+comparison. Sampled negative gaps up to `2.0e-11 m` remain at the dry-contact
+KKT tolerance and say nothing about EHL film positivity.
+
+The reproducer is
+`python -m examples.run_synthetic_end_compliance --output-dir <new-directory>`.
+No Reynolds/JFO calculation was made. Physical finite-body comparison remains
+blocked on an independently sourced FE compliance operator and displacement
+benchmark; synthetic sensitivity must not be used to adjust the frozen EHL
+results.

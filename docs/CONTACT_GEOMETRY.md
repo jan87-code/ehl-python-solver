@@ -380,51 +380,53 @@ bound. `DirectHalfSpaceCompliance` explicitly builds the same cell-integrated
 influence coefficients for small reference grids, with a conservative norm
 bound and bounded allocation.
 
-`SyntheticAxialEndCompliance` provides a comparison-only dry-contact
-sensitivity model. It adds a rank-one positive correction to a matrix-backed
-reference compliance, concentrated in a configurable outer axial band:
-`C_synthetic=C_reference+peak_m_per_pa*w*w^T`. The normalized `w` is the
-fractional-cell-overlap weight across the outer axial end bands in `(ny,nx)`
-coordinates, and `peak_m_per_pa` is the synthetic end-added spectral
-displacement/pressure sensitivity. This operator
-is explicitly not a finite-roller FE result and must not be used to claim
-finite-body physics. The zero-correction limit matches the reference matrix;
-focused tests verify dense linearity, symmetry, PSD rejection, grid/spacing
-compatibility, 100 N load closure and KKT convergence.
+`RankOneCompliance` applies `C(p)=C_reference(p)+gamma*w*(w.T*p)` without
+materializing a dense matrix. The weight is normalized to unit discrete L2
+norm, so `gamma` [m/Pa] is the update's operator norm and a safe bound for the
+combined operator is `B_reference+gamma`. `SyntheticAxialEndCompliance`
+uses fractional-cell-overlap weights in the outer axial bands and is a
+comparison-only dry-contact sensitivity model, not an FE result. It checks
+shape, spacing and backend compatibility with its reference operator. Tests
+verify the zero-correction limit, matrix-free action above 1024 pressure
+cells, NumPy/Torch CPU/CUDA parity where available, symmetry, load closure
+and KKT convergence.
 
 No FE mesh, stiffness assembly, structural DOFs or finite-body solve is
-implemented. A future FE comparison must provide a complete validated matrix
-on the same cell grid, independent of this synthetic benchmark.
+implemented. A physical comparison still requires a sourced FE-derived
+compliance matrix or operator on the contact grid and independent displacement
+checks; the synthetic correction is not a substitute.
 
 The bounded comparison runner is
 `examples/run_synthetic_end_compliance.py`; reproduce it with
 `python -m examples.run_synthetic_end_compliance --output-dir <new-directory>`.
 It uses the frozen 100 N, 10 mm rolling radius, 1 mm length, 2 um C1 crown
 with outer-10% blend, and tilts `0, +/-0.5 mrad`. The CPU float64 dry-contact
-screens use `(nx,ny)=(17,25)` and `(17,33)`. The synthetic coefficient is
-`beta*||C_halfspace||_2`, with `beta=0, 0.1, 0.5`; beta is an arbitrary
-dimensionless sensitivity setting, not a material or FE parameter.
+screens use `(nx,ny)=(33,65)` and `(65,129)`; the finer grid has 8,385
+pressure cells and exceeds the dense compliance limit without forming a
+dense matrix. The coefficient is `gamma=beta*B_C`, where `B_C` is the
+zero-padded FFT pressure-to-displacement norm upper bound and
+`beta=0, 0.1, 0.5`. Beta is an arbitrary dimensionless sensitivity setting,
+not a material or FE parameter.
 
-On the finer 17x33 grid at `+0.5 mrad`, beta 0.1 and 0.5 changed dry-contact
-pressure by relative L2 `0.518% / 2.180%`, approach by `+0.609 / +2.565 nm`,
-peak pressure by `+0.0194% / +0.0804%`, and physical contact moment by
-`-0.608% / -2.560%`. The pressure centroid shifted toward the centre by
-`0.181 / 0.760 um`; negative-tilt fields mirror to relative L2 below
-`2.9e-15` and reverse moment. Force closes to floating-point precision and
-the largest KKT residual is `1.95e-6` (solver tolerance `2e-6`). Outermost
-axial-row load is zero; 1%-peak support clears the loaded/unloaded ends by
-2/3 cells on the fine grid. Axial-band and approach metrics change between
-the two coarse grids, so this is not a grid-converged end-compliance result.
-Small negative sampled gaps of order `1e-11 m` reflect the accepted dry
-contact KKT tolerance, not an EHL film-positivity test.
+On the finer 65x129 grid at `+0.5 mrad`, beta 0.1 and 0.5 changed dry-contact
+pressure by relative L2 `2.166% / 5.937%`, approach by `+1.158 / +3.211 nm`,
+peak pressure by `+0.0353% / +0.0968%`, and physical contact moment by
+`-1.03% / -3.46%`. At zero tilt, pressure and approach also change under the
+correction, while moment remains zero by symmetry. Across all 18 cases, force
+closes to within `2.9e-15` relative and the largest KKT residual is
+`1.999e-6` (solver tolerance `2e-6`). The positive/negative pressure fields
+mirror to relative L2 below `1.6e-14` and reverse moment. From 33x65 to
+65x129, approach changes by `0.49-1.29 nm`; this two-grid dry-contact
+sensitivity is not a grid-converged finite-body result. Small negative
+sampled gaps remain within dry-contact KKT tolerance and are not an EHL
+film-positivity test.
 
 This comparison only checks operator integration, bounded dry-contact
 response, load/KKT closure and reflection symmetry. It contains no Reynolds
 equation, JFO/mass audit, EHL film solution or finite-body physics. The
 correction was intentionally synthetic and cannot estimate real roller
 compliance. A physical comparison remains blocked on a sourced, independently
-validated FE-derived compliance matrix and a scalable operator representation
-for the production grid.
+validated FE-derived compliance operator and its displacement benchmark.
 
 The matched end-loading study and its failed finite-roller EHL gate are
 documented in [PHYSICS.md](PHYSICS.md) and [ROADMAP.md](ROADMAP.md).

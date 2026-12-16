@@ -182,14 +182,71 @@ class MatrixCompliance(ContactCompliance):
         return (self._matrix @ pressure.reshape(-1)).reshape(self.shape)
 
 
-class SyntheticAxialEndCompliance(MatrixCompliance):
-    """Synthetic rank-one end correction added to a reference compliance matrix.
+class RankOneCompliance(ContactCompliance):
+    """Matrix-free positive rank-one update to a reference compliance."""
 
-    This is a comparison-only sensitivity model, not a finite-body or FE
-    result. The correction adds peak_m_per_pa times the outer-product of a
-    normalized outer-axial-end weight, and therefore remains positive semidefinite
-    when the reference compliance is positive semidefinite.
-    """
+    def __init__(
+        self,
+        reference_compliance,
+        weight,
+        coefficient_m_per_pa,
+    ):
+        required = (
+            "shape",
+            "backend",
+            "dx_m",
+            "dy_m",
+            "pressure_norm_bound_m_per_pa",
+        )
+        if not all(hasattr(reference_compliance, name) for name in required):
+            raise ValueError("reference_compliance does not implement ContactCompliance")
+        if (
+            isinstance(coefficient_m_per_pa, bool)
+            or not np.isfinite(coefficient_m_per_pa)
+            or coefficient_m_per_pa < 0
+        ):
+            raise ValueError("coefficient_m_per_pa must be finite and nonnegative")
+        weight_cpu = np.asarray(weight, dtype=np.float64)
+        if (
+            weight_cpu.shape != reference_compliance.shape
+            or not np.all(np.isfinite(weight_cpu))
+        ):
+            raise ValueError("weight must be finite and match compliance shape (ny,nx)")
+        weight_norm = float(np.linalg.norm(weight_cpu))
+        if not math.isfinite(weight_norm) or weight_norm <= 0:
+            raise ValueError("weight must have a finite nonzero L2 norm")
+        reference_bound = float(reference_compliance.pressure_norm_bound_m_per_pa)
+        if not math.isfinite(reference_bound) or reference_bound < 0:
+            raise ValueError("reference compliance must provide a finite nonnegative norm bound")
+
+        self.shape = reference_compliance.shape
+        self.backend = reference_compliance.backend
+        self.dx_m = float(reference_compliance.dx_m)
+        self.dy_m = float(reference_compliance.dy_m)
+        self.reference_compliance = reference_compliance
+        self.coefficient_m_per_pa = float(coefficient_m_per_pa)
+        self._weight_cpu = np.array(weight_cpu / weight_norm, copy=True)
+        self._weight = as_float64(self._weight_cpu, self.backend)
+        self._pressure_norm_bound_m_per_pa = (
+            reference_bound + self.coefficient_m_per_pa
+        )
+
+    @property
+    def pressure_norm_bound_m_per_pa(self) -> float:
+        return self._pressure_norm_bound_m_per_pa
+
+    def __call__(self, pressure_pa):
+        pressure = as_float64(pressure_pa, self.backend)
+        if tuple(pressure.shape) != self.shape:
+            raise ValueError("pressure_pa must match compliance shape (ny,nx)")
+        coefficient = self.coefficient_m_per_pa * self.backend.xp.sum(
+            self._weight * pressure
+        )
+        return self.reference_compliance(pressure) + coefficient * self._weight
+
+
+class SyntheticAxialEndCompliance(RankOneCompliance):
+    """Synthetic matrix-free end correction; not a finite-body or FE result."""
 
     def __init__(
         self,
@@ -202,7 +259,6 @@ class SyntheticAxialEndCompliance(MatrixCompliance):
         *,
         end_fraction=0.1,
         backend=None,
-        memory_limit_bytes=2**26,
     ):
         if len(grid_shape) != 2:
             raise ValueError("grid_shape must be (ny,nx)")
@@ -229,15 +285,23 @@ class SyntheticAxialEndCompliance(MatrixCompliance):
             raise ValueError("peak_m_per_pa must be finite and nonnegative")
         if not all(
             hasattr(reference_compliance, name)
-            for name in ("shape", "dx_m", "dy_m", "backend", "_matrix_cpu")
+            for name in (
+                "shape",
+                "dx_m",
+                "dy_m",
+                "backend",
+                "pressure_norm_bound_m_per_pa",
+            )
         ):
-            raise ValueError("reference_compliance must be matrix-backed")
+            raise ValueError("reference_compliance does not implement ContactCompliance")
         if (
             reference_compliance.shape != grid_shape
             or not math.isclose(reference_compliance.dx_m, dx, rel_tol=1e-10)
             or not math.isclose(reference_compliance.dy_m, dy, rel_tol=1e-10)
         ):
             raise ValueError("reference_compliance must match grid and spacing")
+        if backend is not None and backend != reference_compliance.backend:
+            raise ValueError("backend must match reference_compliance backend")
 
         edges = np.array([y[0] - spacing / 2, y[-1] + spacing / 2])
         length = float(edges[-1] - edges[0])
@@ -252,23 +316,11 @@ class SyntheticAxialEndCompliance(MatrixCompliance):
             cell_upper - np.maximum(cell_lower, edges[-1] - end_width),
         )
         axial_weight = (negative_overlap + positive_overlap) / spacing
-        weight = np.broadcast_to(axial_weight[:, None], grid_shape).reshape(-1)
-        weight_norm = float(np.linalg.norm(weight))
-        if weight_norm == 0:
+        weight = np.broadcast_to(axial_weight[:, None], grid_shape)
+        if not np.any(weight):
             raise ValueError("end_fraction produced an empty synthetic end region")
-        weight /= weight_norm
-        reference = np.asarray(
-            reference_compliance._matrix_cpu,
-            dtype=np.float64,
-        )
-        corrected = reference + float(peak_m_per_pa) * np.outer(weight, weight)
         super().__init__(
-            grid_shape,
-            dx,
-            dy,
-            corrected,
-            backend=(
-                reference_compliance.backend if backend is None else backend
-            ),
-            memory_limit_bytes=memory_limit_bytes,
+            reference_compliance,
+            weight,
+            peak_m_per_pa,
         )

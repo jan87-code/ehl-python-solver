@@ -279,8 +279,8 @@ def test_synthetic_axial_end_compliance_is_zero_limit_and_changes_pressure():
         0.0,
     )
     np.testing.assert_allclose(
-        unmodified._matrix_cpu,
-        direct._matrix_cpu,
+        unmodified(np.ones((9, 9))),
+        direct(np.ones((9, 9))),
         rtol=2e-15,
         atol=1e-30,
     )
@@ -293,11 +293,11 @@ def test_synthetic_axial_end_compliance_is_zero_limit_and_changes_pressure():
         direct,
         1e-13,
     )
-    assert np.linalg.norm(corrected._matrix_cpu - direct._matrix_cpu, ord=2) > 0
-    assert corrected.pressure_norm_bound_m_per_pa >= np.linalg.norm(
-        corrected._matrix_cpu,
-        ord=2,
-    ) * (1 - 1e-14)
+    assert corrected.pressure_norm_bound_m_per_pa == pytest.approx(
+        direct.pressure_norm_bound_m_per_pa + 1e-13
+    )
+    pressure_probe = np.ones((9, 9))
+    assert np.linalg.norm(corrected(pressure_probe) - direct(pressure_probe)) > 0
 
     baseline = solve_finite_roller_dry_contact(
         x,
@@ -322,6 +322,54 @@ def test_synthetic_axial_end_compliance_is_zero_limit_and_changes_pressure():
     assert baseline.loads.force_n == pytest.approx(100.0, rel=1e-14)
     assert comparison.loads.force_n == pytest.approx(100.0, rel=1e-14)
     assert comparison.relative_kkt_residual <= 1e-8
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_synthetic_compliance_is_matrix_free_on_fft_reference(device):
+    torch = pytest.importorskip("torch")
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA/ROCm is unavailable")
+
+    backend = make_backend("torch", device)
+    nx, ny = 65, 33
+    case = FiniteRollerEHLCase(nx=nx, ny=ny)
+    x = np.linspace(-case.domain_half_width_x_m, case.domain_half_width_x_m, nx)
+    dy = case.roller_length_m / ny
+    y = -case.roller_length_m / 2 + (np.arange(ny) + 0.5) * dy
+    reference = HalfSpaceFFTCompliance(
+        (ny, nx),
+        x[1] - x[0],
+        dy,
+        case.contact_modulus_pa,
+        backend,
+    )
+    peak = 0.1 * reference.pressure_norm_bound_m_per_pa
+    synthetic = SyntheticAxialEndCompliance(
+        (ny, nx),
+        x[1] - x[0],
+        dy,
+        y,
+        reference,
+        peak,
+        backend=backend,
+    )
+    pressure = np.random.default_rng(20261216).random((ny, nx)) * 1e9
+    expected = reference(pressure)
+    if hasattr(expected, "cpu"):
+        expected = expected.cpu().numpy()
+    expected = expected + (
+        peak * np.sum(synthetic._weight_cpu * pressure) * synthetic._weight_cpu
+    )
+    actual = synthetic(pressure)
+    if hasattr(actual, "cpu"):
+        actual = actual.cpu().numpy()
+
+    assert not hasattr(synthetic, "_matrix_cpu")
+    assert nx * ny > 1024
+    np.testing.assert_allclose(actual, expected, rtol=2e-14, atol=1e-18)
+    assert synthetic.pressure_norm_bound_m_per_pa == pytest.approx(
+        reference.pressure_norm_bound_m_per_pa + peak
+    )
 
 
 @pytest.mark.parametrize("ny", [25, 33])

@@ -406,6 +406,80 @@ passed the existing acceptance gates and only accepted roots may seed the next
 target. The accepted zero and endpoint roots remain the highest accepted
 states; the intermediate branch is still unqualified.
 
+#### Saved-state first-correction globalization replay (2026-12-16)
+
+To diagnose the stalled target without another continuation step, the
+1.5625%-target solve was replayed from its saved zero-moment endpoint seed with
+a one-correction budget on the same 769x577 hybrid CUDA/CPU path. This replay
+did not accept or seed another target. The seed had normalized force residual
+zero, normalized moment residual `-8.5754080e-4`, mass-residual L2
+`1.27043e-11`, and merit `4.16855e-13`.
+
+All three recovery models produced accurate corrections: 75/79/79 GMRES
+iterations, independently reconstructed true relative residuals
+`1.52e-11`/`1.73e-12`/`1.57e-12`, and Schur indicators near `0.6166`.
+Recovery 0's full trial was pressure/content/film infeasible; its feasible
+fraction-to-boundary trial was `0.04111` (merit `3.85363e-13`). Recovery 1's
+full trial was also infeasible; backtracks `0.90442`, `0.45221`, `0.22610`,
+and `0.11305` failed Armijo/no-resolved-progress, while `0.05653` was a
+feasible Armijo candidate (merit `3.78664e-13`). Active-set recovery continued
+because both candidates had step length below `0.1`. Recovery 2 had bound 1;
+its feasible full step and steps `0.5`, `0.25`, and `0.125` failed
+Armijo/no-resolved-progress, and `0.0625` was selected as the best feasible
+candidate (merit `3.77661e-13`).
+
+The recovery-2 direction was evaluated with the nonlinear CPU residual at
+bounded fractions. All listed trials remained feasible, but mass residual
+grew while the scalar moment residual improved:
+
+| Step | Mass-residual L2 | Mass-residual L-infinity | Changed complementarity branches | Normalized moment residual | Merit |
+|---:|---:|---:|---:|---:|---:|
+| 1 | `4.25871e-2` | `7.35550e-3` | 57 | `-3.56e-17` | `1.02809e-9` |
+| 0.5 | `9.35440e-3` | `1.45554e-3` | 27 | `-4.28770e-4` | `4.97073e-11` |
+| 0.25 | `2.26305e-3` | `3.25940e-4` | 27 | `-6.43156e-4` | `3.13774e-12` |
+| 0.125 | `5.61132e-4` | `7.72234e-5` | 27 | `-7.50348e-4` | `4.97830e-13` |
+| 0.0625 | `1.39997e-4` | `1.88004e-5` | 25 | `-8.03944e-4` | `3.77661e-13` |
+| 0.03125 | `3.49816e-5` | `4.63852e-6` | 24 | `-8.30743e-4` | `3.92062e-13` |
+| 0.015625 | `8.74433e-6` | `1.15203e-6` | 23 | `-8.44142e-4` | `4.04126e-13` |
+| 0.0078125 | `2.18602e-6` | `2.87064e-7` | 22 | `-8.50841e-4` | `4.10505e-13` |
+
+At the accepted fraction, the normalized force residual remained zero and
+minimum film was positive (`351.842 nm` in the saved checkpoint). The
+1%-of-peak support lost five cells and 25 complementarity branches changed;
+the cavitated-cell count rose by 27. The frozen JVP predicted a mass response
+near `1e-11` in L2, while the actual mass-residual L2 was `1.40e-4`; the
+independently recorded actual-versus-predicted residual-change relative L2
+discrepancy was `2.67`. CPU/GPU base residuals and JVPs agreed to about
+`8.6e-15` and `8.6e-17`, respectively, so this is not a backend-parity error.
+Across the listed fractions, normalized force residual was zero or
+`1.42e-16`; the large nonlinear change is in mass balance, not load closure.
+
+The independent CPU mass audit measured relative local/global balance of
+`1.03e-13`/`1.48e-15` at the seed, `1.89e-7`/`1.58e-10` at step `0.0078125`,
+and `1.24e-5`/`1.01e-8` at the selected step `0.0625`. Thus even the smallest
+tested fraction misses the unchanged `1e-10` local-mass gate by about 1,900x;
+no smaller fraction was evaluated. Force-relative error stayed zero and the
+normalized moment residual changed only from `-8.57541e-4` to
+`-8.50841e-4` at the smallest fraction.
+
+The mass deterioration is not exclusively a pressure-support-edge effect.
+For this small-target step, a two-cell cavitation-front band occupied 0.8% of
+cells and contained 4.38% of the top 1% local-error cells; the corresponding
+pressure-front band contained none of the top 1%. Larger saved failed-state
+diagnostics show stronger cavitation-front concentration, so the pattern is
+state-dependent rather than a universal edge-localized defect.
+
+This identifies a nonlinear model/globalization mismatch at complementarity
+and limiter branch changes: the aggregate Euclidean merit allows moment
+progress to compensate for a large increase in local mass residual. A filter
+that enforces the final local-mass gate would reject every tested fraction;
+the smallest trial still exceeded the gate, and smaller-step behavior is
+unknown. These data identify no justified globalization change. No solver,
+equation, feasibility rule, tolerance, or acceptance gate was changed. Do not
+retry continuation from these iterates; first capture componentwise nonlinear
+trial residuals and branch changes in any proposed branch-aware globalization
+experiment, and require a verified mass-preserving descent before adopting it.
+
 Detailed reports, heartbeats, and accepted field archives remain in the
 ignored `results/finite_roller_moment_20261120_205804/` output; failed/
 stopped midpoint checkpoints remain in separate ignored result directories.

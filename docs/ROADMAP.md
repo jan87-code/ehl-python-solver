@@ -326,11 +326,22 @@ line-search updates reached `alpha=2.194 urad`, but moment closure remained
 off by `30.82 uN m` and local mass balance deteriorated to `3.61e-5`
 (required `1e-10`). Accurate Krylov residuals and the measured zero-root
 Schur indicator do not point to a singular bordered system; the evidence
-continues to implicate positivity/active-set globalization. No intermediate
-root was accepted, no lower target was attempted, and the partial run was
-preserved under ignored results. Treat the response as discrete endpoint
-qualification only; do not infer a continuous branch or implement external
-angular stiffness yet. Detailed iterate diagnostics are in
+continues to implicate positivity/active-set globalization. A one-correction
+replay from the saved zero-moment seed found three accurate recovery solves,
+but 25 complementarity branches changed at the selected `0.0625` step. Its
+aggregate merit fell while nonlinear mass-residual L2 rose from `1.27e-11` to
+`1.40e-4`; the frozen JVP predicted a mass response near `1e-11`. The
+CPU/GPU residual/JVP parity remained within `8.6e-15`/`8.6e-17`. Thus the
+current merit permits scalar moment improvement to mask nonlinear local-mass
+deterioration during branch changes. The independent CPU relative local-mass
+audit was `1.89e-7` at the smallest tested fraction (`0.0078125`) and
+`1.24e-5` at the selected `0.0625` step, against the unchanged `1e-10` gate;
+no smaller fraction was evaluated. No bounded globalization improvement has
+been identified. No intermediate root was
+accepted, no lower target was attempted, and the partial run was preserved
+under ignored results. Treat the response as discrete endpoint qualification
+only; do not infer a continuous branch or implement external angular
+stiffness yet. Detailed trial, boundary-localization, and JVP diagnostics are in
 [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md) and
 [`PHYSICS.md`](PHYSICS.md). The unresolved rolling-direction pressure spike
 remains separate from this gate.

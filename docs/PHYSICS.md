@@ -510,6 +510,28 @@ smaller target could be tried; no accepted intermediate seed exists and no
 continuity or uniqueness claim is made. Full iterate metrics and checkpoint
 location are recorded in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
+One-correction replay from the saved seed resolved the failure mechanism
+without running continuation. Three accurate bordered recovery solves passed
+independent true-residual checks, but the selected feasible step (`0.0625`)
+changed 25 complementarity branches and reduced the 1%-peak pressure support
+by five cells. Its normalized merit fell from `4.1686e-13` to
+`3.7766e-13` as normalized moment residual improved from `-8.5754e-4` to
+`-8.0394e-4`; meanwhile nonlinear mass-residual L2 rose from
+`1.27e-11` to `1.40e-4`, although the frozen JVP predicted a mass response
+near `1e-11`. CPU/GPU residual and JVP parity remained within `8.6e-15` and
+`8.6e-17`. A two-cell cavitation-front band contained 4.38% of the top 1% of
+local-error cells, while the pressure-front band contained none, so the defect
+is not explained by pressure-support motion alone. The aggregate merit
+therefore permits moment improvement at the expense of mass conservation.
+Independent CPU mass audits measured relative local balance of `1.03e-13` at
+the seed, `1.89e-7` at step `0.0078125`, and `1.24e-5` at the selected step;
+the smallest tested fraction misses the unchanged `1e-10` gate by about
+1,900x. No smaller fraction was evaluated, and no globalization change is
+justified by these data. No equations or gates were changed. The branch-aware
+globalization blocker and complete replay evidence are in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md). Keep intermediate moment roots
+unqualified and do not start structural coupling.
+
 The A-C solves took 328.67, 522.69 and 468.60 s end-to-end, respectively;
 they used 5/8/7 Newton corrections and 253/607/569 GMRES iterations.
 SuperLU setup/application and CUDA JVP/FFT timings, complete timing breakdown,

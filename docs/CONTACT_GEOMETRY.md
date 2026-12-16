@@ -470,7 +470,7 @@ diagnostics show stronger cavitation-front concentration, so the pattern is
 state-dependent rather than a universal edge-localized defect.
 
 This identifies a nonlinear model/globalization mismatch at complementarity
-and limiter branch changes: the aggregate Euclidean merit allows moment
+and pressure-support active-set changes: the aggregate Euclidean merit allows moment
 progress to compensate for a large increase in local mass residual. A filter
 that enforces the final local-mass gate would reject every tested fraction;
 the smallest trial still exceeded the gate, and smaller-step behavior is

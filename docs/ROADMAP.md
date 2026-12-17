@@ -460,6 +460,34 @@ passes every existing gate. Reproduce the comparison with
 [`../examples/analyze_finite_roller_endpoint_interpolation.py`](../examples/analyze_finite_roller_endpoint_interpolation.py);
 full metrics are in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
+**Saved-state residual-map diagnosis:** the CPU-only analyzer
+[`../examples/analyze_finite_roller_residual_maps.py`](../examples/analyze_finite_roller_residual_maps.py)
+reconstructed mass/JFO residual fields for 62 saved states; no nonlinear
+solve or new moment evaluation was performed. Accepted zero and +/-0.5 mrad
+endpoint histories reduce mass residual L2 by about 9-10 orders of magnitude,
+unlike the failed intermediate paths. On the 1.5625%-target solve, total
+residual L2 decreases only 13% over six accepted corrections while mass L2
+grows from `1.27e-11` to `4.21e-4`; at the final checkpoint an inferred
+68.2% of total residual energy remains in the scalar moment-row remainder.
+This remainder is derived from the archived total norm and reconstructed
+mass/JFO/force blocks, not from evaluating checkpoint moments.
+
+The spatial maps do not support a universal moving-front explanation.
+In the failed simultaneous-target state, mass-error energy is negligible
+within four cells of pressure-support/cavitation interfaces, although JFO
+error is concentrated at the cavitation interface. In the interrupted
+`+0.25 mrad` prescribed-tilt trajectory, mass and JFO errors instead remain
+large in the loaded interior as accepted steps shrink to `0.0012`-`0.0036`;
+the largest JFO defect is near 285 MPa and lies about 31 cells from the
+cavitation interface. The evidence supports a mass/JFO nonlinear-progress
+blocker, with scalar moment merit obscuring field residuals in simultaneous
+solves, but does not establish one cause across all paths or justify a
+specific solver change. Keep the intermediate moment and nested-tilt roots
+unqualified; do not start another nonlinear solve or alter the equations,
+physics, tolerances, or gates on this evidence alone. Full spatial,
+boundary-band, and history comparisons are in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
 **Finite-body reference milestone:** a bounded CPU 3-D sparse tetrahedral
 operator and frozen-pressure comparison have now been implemented for the
 100 N, `+0.5 mrad` roller case. The assumed solid-cylinder model, conservative

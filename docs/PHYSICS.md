@@ -684,6 +684,32 @@ full seed comparison are in
 [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md); the intermediate branch remains
 unqualified.
 
+#### Saved-state residual-map diagnosis (2026-12-17)
+
+A CPU-only reconstruction of 62 saved 769x577 states found different failure
+signatures for the simultaneous moment and prescribed-tilt attempts. The
+accepted zero and +/-0.5 mrad endpoints converge mass residual L2 from about
+`0.15-0.19` to `1.3e-10` or lower, with negligible final JFO residuals. The
+1.5625%-target simultaneous path instead reduces its archived total residual
+only 13% over six accepted corrections while mass L2 grows to `4.21e-4`;
+68.2% of its final total residual energy is an inferred scalar moment-row
+remainder. The remainder is calculated from the archived total norm and
+reconstructed mass/JFO/force norms, not from a new moment evaluation.
+
+The largest mass defects are generally in the loaded interior rather than
+within four cells of the 1%-peak-pressure support or JFO branch interfaces.
+The failed simultaneous path's JFO defect is concentrated at the cavitation
+interface, but the interrupted `+0.25 mrad` path's dominant JFO defect is
+interior (`p=285.1 MPa`, `theta=0.8743`, about 31 cells from the interface).
+On that interrupted path, mass/JFO L2 settles near `1.88/0.68` after 14
+corrections and accepted steps fall from `0.5/0.125` to `0.0012-0.0036`.
+This supports a nonlinear mass/JFO progress problem, with moment-row scaling
+masking field residuals in simultaneous solves, but not a single universal
+moving-boundary cause. These are intermediate saved states, not accepted
+roots, and do not justify another solve or a solver/physics change. The
+analysis definitions and spatial energy fractions are in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
 The compliance interface is now matrix-ready for a supplied dense operator:
 `MatrixCompliance` validates shape, symmetry and positive semidefiniteness.
 Dense validation is limited to 1024 pressure cells and does not scale to the

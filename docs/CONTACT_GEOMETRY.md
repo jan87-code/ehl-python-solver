@@ -917,6 +917,82 @@ was not launched. Consequently no new process peak RSS or SuperLU factor
 memory was measured. Do not start nested moment control: an accepted
 intermediate prescribed-tilt root still does not exist.
 
+#### Saved-state residual-map diagnosis (2026-12-17)
+
+[`../examples/analyze_finite_roller_residual_maps.py`](../examples/analyze_finite_roller_residual_maps.py)
+reconstructs the discrete mass and JFO residuals on the CPU for 62 saved
+states on the 769x577 grid. It includes the three accepted zero/endpoint
+trajectories, failed moment-controlled seeds and checkpoints, the interrupted
+`+0.25 mrad` prescribed-tilt trajectory, and the endpoint-interpolation seed.
+No nonlinear solver was launched, no checkpoint moment was evaluated, and no
+checkpoint audit JSON was used. Saved Newton-history iteration `i` is aligned
+with checkpoint `i`; heartbeat recovery counts include every recorded
+`linear_solve` attempt. The archived total-residual remainder after
+reconstructing mass, JFO and force is an inferred scalar moment-row energy,
+not a newly calculated moment residual.
+
+The pressure-support diagnostic is `p > 1% p_max`; the cavitation branch
+interface is `P >= D` versus `P < D`, with `D=1-theta`. Four-cell bands
+around those interfaces occupy 3.27% and 2.95% of the interior cells,
+respectively. Thus boundary-energy fractions can be compared with the
+fraction of grid area represented by each band.
+
+The accepted endpoint histories show a distinct convergence pattern. The
+zero-moment mass-residual L2 fell from `1.4626e-1` to `1.2704e-11` over five
+corrections, with JFO L2 falling from `2.064e-4` to `2.203e-24`. The positive
+endpoint fell from `1.8687e-1` to `1.3222e-10` over eight corrections, and
+the negative endpoint from `1.8687e-1` to `2.9734e-10` over seven; their JFO
+residuals remained negligible. The failed intermediate paths behave
+differently:
+
+* For the 1.5625%-target solve, checkpoint 000 has mass/JFO L2
+  `1.2704e-11 / 2.203e-24`, while the archived total residual is
+  `8.5754e-4`. At checkpoint 006, total residual has fallen only to
+  `7.4641e-4`, with mass/JFO L2 `4.2057e-4 / 1.5695e-5`. The reconstructed
+  block energies account for 31.75% mass, 0.044% JFO and 68.21% unresolved
+  scalar remainder at checkpoint 006. At checkpoint 000 the unresolved
+  remainder is effectively the entire total merit. Therefore aggregate
+  decrease is not evidence that the spatial mass/JFO equations are converging
+  adequately in this moment-controlled path.
+* Mass residual energy is not concentrated at either moving interface in
+  that failed checkpoint: only `4.89e-7` of mass energy lies within four
+  support-interface cells and `9.86e-6` within four cavitation-interface
+  cells. Its largest cell is about 22 support cells and 34 cavitation cells
+  from the interfaces. In contrast, all of its JFO residual energy is within
+  the four-cell cavitation band. The mass and complementarity defects are
+  spatially distinct.
+* The interrupted prescribed `+0.25 mrad` trajectory develops a different
+  pattern. From checkpoint 000 to 002, mass L2 improves `2.719` to `1.937`
+  while JFO L2 grows from near zero to `0.700`; by checkpoint 014 they are
+  `1.883 / 0.680`, with archived total L2 `2.002`. The first accepted steps
+  are `0.5` and `0.125`; subsequent steps are only `0.0012`–`0.0036`, and
+  each attempted correction uses four or five recorded linear models. At
+  checkpoint 014, only 2.44% of mass energy lies within four support cells
+  and 5.03% within four
+  cavitation cells. Its largest mass cell is 15.7 support cells and 32.5
+  cavitation cells from the interfaces. Only 0.0030% of JFO energy is within
+  the four-cell cavitation band. The largest JFO residual is in the loaded
+  interior near `(x,y)=(35.5,-387.2) um`, where `p=285.1 MPa` and
+  `theta=0.8743`; it is not a moving-front defect.
+
+These are not universal boundary-localization results: for example, the
+initial half-moment blend has 95.6% of JFO energy within the four-cell
+cavitation band, while the retry and interrupted prescribed-tilt cases have
+dominant interior JFO defects. The specific supported blocker is therefore
+twofold: scalar moment merit can obscure poor local mass/JFO progress on
+moment-controlled paths, while the prescribed-tilt attempt stagnates with
+substantial mass and complementarity residuals in the loaded interior and
+shrinking accepted steps. In the 1.5625%-target attempt, six accepted steps
+between `0.0365` and `0.0625` reduce the archived total L2 by only about
+13%, while mass L2 grows from `1.27e-11` to `4.21e-4`; three linear models
+were recorded for each of those corrections. The mass residual itself is
+generally not concentrated at pressure-support or cavitation fronts. This analysis does
+not establish a causal mechanism or justify a particular solver
+modification; it rules out treating moving-boundary concentration as a
+general explanation. Do not launch another nonlinear solve or change the
+model based on these maps alone. Intermediate moment equilibrium remains
+unqualified.
+
 Dry-contact solvers optionally accept `ContactCompliance` with grid shape,
 spacing, backend, a pressure-to-displacement callable and a safe L2 operator
 norm bound in m/Pa. The compliance must be linear, self-adjoint and

@@ -873,6 +873,50 @@ is unmeasured. Keep only the zero and endpoint roots qualified. Any future
 outer `Mx(alpha)` evaluation must wait until the inner root and independent
 CPU acceptance audit pass.
 
+#### Endpoint-interpolated prescribed-tilt seed (2026-12-17)
+
+The accepted zero-tilt and `+0.5 mrad` 769x577 states were loaded from their
+preserved audited archives. Their state blocks are `P=p/pH`, `D=1-theta`,
+`h0/Href`, and `alpha/(0.5 mrad)`. The midpoint was formed by affine
+interpolation of these endpoint blocks; this is equivalent to interpolating
+physical pressure, fractional film content, rigid offset and tilt on the
+shared grid. The resulting angle is `+0.25 mrad`. A prescribed-tilt case was
+then built at that angle, and its film was reconstructed from the target
+rigid geometry, interpolated pressure through the unchanged half-space
+elasticity operator, and interpolated `h0`. No solver equations or acceptance
+gates were changed.
+
+The midpoint is field-feasible: pressure is nonnegative to roundoff
+(`p_min=-1.96e-15 Pa`, `p_max=833.44 MPa`), theta is in
+`[0.05691,1]`, and minimum film is `347.20 nm`. Its integrated force is
+exactly `100 N`. Independent zero-padded FFT elasticity reconstruction
+matches the solver film within `2.12e-21 m`. Its contact moment is
+`0.00137206527832871 N m`, but this is an initial-field diagnostic only and
+not an outer moment-function evaluation.
+
+The interpolated seed does not improve the decisive mass residuals. Its
+scaled mass residual L2/L-infinity is `1.8864 / 0.15169`; independent
+relative local/global mass balance is `9.951e-2 / 2.661e-3`; and maximum
+JFO complementarity is `5.963e-5` (the residual-block L-infinity is
+`4.129e-3`). It is strictly feasible but is not an accepted root. For
+comparison, the zero-root seed evaluated at `+0.25 mrad` has mass residual
+L2 `0.9394`, local/global balance `1.324e-2 / 2.879e-3`, and
+complementarity `4.64e-27`. Checkpoint 014 has mass residual L2 `1.8828`,
+local/global balance `1.596e-1 / 4.212e-2`, and complementarity `5.987e-2`.
+Thus interpolation improves local/global mass and JFO relative to checkpoint
+014, but worsens mass residual L2 by about 2x and local mass error by 7.5x
+relative to the zero-root seed; its complementarity is also much worse than
+the zero-root seed. All three are initial-guess diagnostics, not acceptance
+results.
+
+The reproducible CPU audit is
+[`../examples/analyze_finite_roller_endpoint_interpolation.py`](../examples/analyze_finite_roller_endpoint_interpolation.py).
+Because the interpolated seed was not materially better than the existing
+zero-root seed in mass conservation, the conditional hybrid nonlinear solve
+was not launched. Consequently no new process peak RSS or SuperLU factor
+memory was measured. Do not start nested moment control: an accepted
+intermediate prescribed-tilt root still does not exist.
+
 Dry-contact solvers optionally accept `ContactCompliance` with grid shape,
 spacing, backend, a pressure-to-displacement callable and a safe L2 operator
 norm bound in m/Pa. The compliance must be linear, self-adjoint and

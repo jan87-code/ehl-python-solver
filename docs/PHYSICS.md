@@ -669,6 +669,21 @@ factor-memory instrumentation, adequate headroom, and unchanged final gates
 before any future retry. Detailed metrics and bounded memory-reduction
 options are in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
+An affine midpoint seed was subsequently constructed from the accepted
+zero-tilt and `+0.5 mrad` 769x577 roots for a prescribed `+0.25 mrad` case.
+Pressure, `theta` (through stored `D=1-theta`), `h0`, and tilt were
+interpolated; film was rebuilt with target geometry and the unchanged
+half-space elasticity. The field is strictly feasible, closes the 100 N load,
+and passes independent elasticity reconstruction, but its relative local
+mass error is `9.95e-2` and its mass residual L2 (`1.886`) is worse than the
+zero-root seed (`0.939`). Complementarity is lower than checkpoint 014 but
+not as good as the zero-root seed. It therefore did not justify the one
+conditional nonlinear solve. No SuperLU solve, nested moment evaluation, or
+intermediate-root acceptance occurred. The reproducible audit script and
+full seed comparison are in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md); the intermediate branch remains
+unqualified.
+
 The compliance interface is now matrix-ready for a supplied dense operator:
 `MatrixCompliance` validates shape, symmetry and positive semidefiniteness.
 Dense validation is limited to 1024 pressure cells and does not scale to the

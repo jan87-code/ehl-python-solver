@@ -443,6 +443,23 @@ and full independent gates, and no checkpoint may be used as a
 moment-function value. Detailed restart, convergence and memory evidence:
 [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
+**Endpoint-interpolated seed assessment:** an affine midpoint of the accepted
+zero and `+0.5 mrad` roots was evaluated at prescribed `+0.25 mrad`. The
+interpolated `P`, `D=1-theta`, `h0`, and tilt were used to form the state;
+film and elasticity were reconstructed consistently. The seed is field
+feasible, closes 100 N, and its independent elasticity error is
+`2.12e-21 m`. However, scaled mass residual L2 is `1.886` (versus `0.939`
+for the zero-root seed), relative local mass error is `9.95e-2` (versus
+`1.32e-2`), and maximum complementarity is `5.96e-5` (versus `4.64e-27`).
+It improves checkpoint 014's local mass and complementarity but not enough
+to qualify as a materially better starting point than the zero-root seed.
+Therefore the conditional prescribed-tilt solve was not launched; no new
+SuperLU/RSS measurement or accepted intermediate root is available. Keep
+nested moment control blocked until an intermediate prescribed-tilt root
+passes every existing gate. Reproduce the comparison with
+[`../examples/analyze_finite_roller_endpoint_interpolation.py`](../examples/analyze_finite_roller_endpoint_interpolation.py);
+full metrics are in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
 **Finite-body reference milestone:** a bounded CPU 3-D sparse tetrahedral
 operator and frozen-pressure comparison have now been implemented for the
 100 N, `+0.5 mrad` roller case. The assumed solid-cylinder model, conservative

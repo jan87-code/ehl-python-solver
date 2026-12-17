@@ -11,11 +11,66 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from scipy.integrate import trapezoid
 
 PROVENANCE_SCHEMA_VERSION = 1
 ENGINEERING_SUMMARY_SCHEMA = "ehl-solver.finite-roller-engineering-summary"
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _GIT_COMMIT_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+
+
+def add_finite_roller_engineering_outputs(metrics, profiles, x_m, y_m):
+    """Add axial line load and directional threshold support without changing fields."""
+    x = np.asarray(x_m, dtype=np.float64)
+    y = np.asarray(y_m, dtype=np.float64)
+    pressure = np.asarray(profiles["pressure_pa"], dtype=np.float64)
+    if (
+        x.ndim != 1
+        or y.ndim != 1
+        or x.size < 2
+        or y.size < 2
+        or pressure.shape != (y.size, x.size)
+        or not np.all(np.isfinite(pressure))
+        or not np.all(np.isfinite(x))
+        or not np.all(np.isfinite(y))
+        or np.any(np.diff(x) <= 0)
+        or np.any(np.diff(y) <= 0)
+    ):
+        raise ValueError("finite roller fields require finite ascending (ny,nx) coordinates")
+    bounds = {}
+    for fraction in (0.01, 0.05, 0.10):
+        support = pressure > fraction * pressure.max()
+        rows = np.flatnonzero(np.any(support, axis=1))
+        columns = np.flatnonzero(np.any(support, axis=0))
+        if rows.size and columns.size:
+            bounds[f"{fraction:g}_pmax"] = {
+                "threshold_pa": float(fraction * pressure.max()),
+                "x_min_max_m": [float(x[columns[0]]), float(x[columns[-1]])],
+                "y_min_max_m": [float(y[rows[0]]), float(y[rows[-1]])],
+                "inlet_clearance_m": float(x[columns[0]] - x[0]),
+                "outlet_clearance_m": float(x[-1] - x[columns[-1]]),
+                "negative_y_clearance_m": float(y[rows[0]] - y[0]),
+                "positive_y_clearance_m": float(y[-1] - y[rows[-1]]),
+                "inlet_clearance_cells": int(columns[0]),
+                "outlet_clearance_cells": int(len(x) - 1 - columns[-1]),
+                "negative_y_clearance_cells": int(rows[0]),
+                "positive_y_clearance_cells": int(len(y) - 1 - rows[-1]),
+            }
+        else:
+            bounds[f"{fraction:g}_pmax"] = None
+    return (
+        {
+            **metrics,
+            "h_c_coordinates_m": [float(x[x.size // 2]), float(y[y.size // 2])],
+            "pressure_support_bounds_by_peak_fraction": bounds,
+        },
+        {
+            **profiles,
+            "rolling_x_m": x.copy(),
+            "axial_y_m": y.copy(),
+            "axial_line_load_n_per_m": trapezoid(pressure, x=x, axis=1),
+        },
+    )
 
 
 def sha256_file(path: str | Path) -> str:
@@ -395,6 +450,10 @@ def make_engineering_summary(
             "pressure_unit": "Pa gauge",
             "force_unit": "N",
             "moment_unit": "N m",
+        },
+        "physical_validation": {
+            "status": "not_established",
+            "scope": "Computed EHL fields and numerical audits are not experimental validation.",
         },
         "state_artifact": state_artifact,
         "solver_configuration": solver_configuration,

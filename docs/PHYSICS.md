@@ -517,6 +517,14 @@ convergence test. The memory extrapolation is not a peak-memory guarantee.
 Only existing workspace guards block; other findings remain advisory.
 Definitions and tested cases are in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
+Saved-root engineering comparison now includes axial line-load distributions
+and directional thresholded-pressure clearances alongside the existing
+film, pressure, force, moment and end-band metrics. The profiles are
+integrated from computed gauge pressure and independently checked against
+the saved CPU fields. Thresholded support is grid-dependent and none of
+these postprocessed numerical quantities establishes physical validation;
+see [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
 ### Contact-level finite-roller force-and-moment closure
 
 The bounded extension adds axial tilt `alpha` beside `h0` in the nonlinear

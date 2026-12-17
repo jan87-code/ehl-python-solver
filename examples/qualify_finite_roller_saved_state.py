@@ -9,6 +9,7 @@ from pathlib import Path
 from ehl_solver import finite_roller_ehl
 from ehl_solver.finite_roller_ehl import FiniteRollerEHLCase, finite_roller_metrics
 from ehl_solver.finite_roller_reporting import (
+    add_finite_roller_engineering_outputs,
     finite_roller_transfer_settings,
     load_state_artifact,
     make_engineering_summary,
@@ -181,7 +182,7 @@ def _verify_provenance_chain(report_path, report, provenance, seen=None):
     return verified
 
 
-def qualify_saved_state(report_path, state_path=None):
+def qualify_saved_state_with_profiles(report_path, state_path=None):
     report_path = Path(report_path).resolve()
     report = json.loads(report_path.read_text(encoding="utf-8"))
     state_path = _resolve_state_path(report_path, report, state_path).resolve()
@@ -263,7 +264,10 @@ def qualify_saved_state(report_path, state_path=None):
         ),
     )
     independent_audit = audit_limited_state(probe, state, direct=True)
-    metrics, _ = finite_roller_metrics(case, probe, state, independent_audit)
+    metrics, profiles = finite_roller_metrics(case, probe, state, independent_audit)
+    metrics, profiles = add_finite_roller_engineering_outputs(
+        metrics, profiles, probe.system.problem.x_m, probe.system.problem.y_m
+    )
     state_artifact = {
         "role": role,
         "path": str(state_path),
@@ -296,6 +300,11 @@ def qualify_saved_state(report_path, state_path=None):
         "does_not_resume_or_modify_solver": True,
         "verified_parent_transfers": verified_transfers,
     }
+    return summary, profiles
+
+
+def qualify_saved_state(report_path, state_path=None):
+    summary, _ = qualify_saved_state_with_profiles(report_path, state_path)
     return summary
 
 

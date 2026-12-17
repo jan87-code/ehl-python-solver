@@ -10,6 +10,7 @@ from ehl_solver.finite_roller_ehl import (
     transfer_finite_roller_seed,
     verify_finite_roller_cuda_parity,
 )
+from ehl_solver.finite_roller_reporting import add_finite_roller_engineering_outputs
 from ehl_solver.geometry import BlendedParabolicAxialProfile
 from ehl_solver.limited_system import LimitedLoadProbe
 
@@ -150,6 +151,36 @@ def test_finite_roller_metrics_include_end_rows_windows_and_flux_profiles():
     }
     assert profiles["qx_centerline_kg_m_s"].shape == (case.nx - 1,)
     assert profiles["qy_centerline_kg_m_s"].shape == (case.ny - 1,)
+
+
+def test_axial_load_and_directional_support_match_independent_integration():
+    case = small_case(axial_tilt_rad=0.00025)
+    probe = LimitedLoadProbe(case, transport_fraction=0.0)
+    state = finite_roller_hertz_seed(case)
+    pressure_values = state[:probe.n].reshape(case.ny - 2, case.nx - 2)
+    pressure_values[:3] = 0.0
+    pressure_values[:, :2] = 0.0
+    metrics, profiles = finite_roller_metrics(case, probe, state)
+    pressure, _, film = probe.fields(state)
+    x, y = probe.system.problem.x_m, probe.system.problem.y_m
+    metrics, profiles = add_finite_roller_engineering_outputs(metrics, profiles, x, y)
+    line_load = trapezoid(pressure, x=x, axis=1)
+    np.testing.assert_allclose(profiles["axial_line_load_n_per_m"], line_load)
+    assert trapezoid(line_load, x=y) == pytest.approx(metrics["load_integrated_n"])
+    assert -trapezoid(line_load * y, x=y) == pytest.approx(
+        metrics["physical_contact_moment_x_n_m"]
+    )
+    assert metrics["h_c_coordinates_m"] == [x[case.nx // 2], y[case.ny // 2]]
+    min_y, min_x = np.unravel_index(np.argmin(film), film.shape)
+    assert metrics["h_min_coordinates_m"] == [x[min_x], y[min_y]]
+    support = pressure > 0.01 * pressure.max()
+    rows = np.flatnonzero(support.any(axis=1))
+    columns = np.flatnonzero(support.any(axis=0))
+    bounds = metrics["pressure_support_bounds_by_peak_fraction"]["0.01_pmax"]
+    assert bounds["inlet_clearance_m"] == pytest.approx(x[columns[0]] - x[0])
+    assert bounds["outlet_clearance_m"] == pytest.approx(x[-1] - x[columns[-1]])
+    assert bounds["negative_y_clearance_cells"] == rows[0]
+    assert bounds["positive_y_clearance_cells"] == case.ny - 1 - rows[-1]
 
 
 def test_finite_roller_metrics_preserve_offset_and_recovered_angle_in_border_state():

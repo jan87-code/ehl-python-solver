@@ -713,6 +713,75 @@ and reporting path, not physical EHL validation, general continuation or
 larger-grid robustness. The +0.25 mrad 769x577 and intermediate moment
 problems remain deferred under the existing memory gate.
 
+### Saved-root engineering comparison (2026-12-17)
+
+The existing metrics and independent CPU audit already provide central and
+minimum film, extrema locations, pressure centroid, integrated force and
+contact moments, end-band loads, support thresholds and qualification/
+provenance status. Existing standardized 2x2 plots and centerline CSVs
+remain in use. The missing comparable output was the axial load distribution
+`q(y)=integral(p(x,y) dx)` in `N/m`; its integral over `y` is force in `N`.
+Reports now also explicitly record the central-film coordinate, mark physical
+validation as not established and report separate inlet, outlet, negative-y
+and positive-y clearances of thresholded pressure support.
+
+To re-audit and compare one to eight distinct saved roots without solving:
+
+```powershell
+python -m examples.postprocess_finite_roller_saved_states `
+  --report <first_case_report.json> `
+  --report <second_case_report.json> `
+  --output-dir <new_output_directory>
+```
+
+The output directory must not already exist. Each source passes the existing
+report-only CPU requalification before any output is written; checkpoints
+and roots failing the independent audit are rejected. A numerically accepted
+legacy root with incomplete provenance can be plotted but retains that status,
+and the command exits nonzero. Parent transfers are replayed under the
+existing exact implementation-hash requirement. A comparison contains
+`comparison.json`, one full engineering summary, SI `y_m`/line-load CSV and
+standardized pressure/film plot per case, and a common axial-load plot.
+The prescribed-tilt runner also writes its own axial-load CSV and plot.
+Source input archives and existing outputs are not overwritten. Large-grid
+CPU audits can require substantial resources; the eight-case count limit is
+not a peak-memory guarantee.
+
+The `1%, 5%, 10%` support indicators use **strictly greater than** the
+specified fraction of each field's nodal `p_max`; clearances are measured to
+the four computational boundaries in metres and grid cells. They are
+threshold- and grid-dependent numerical indicators, not independently
+validated contact edges. End-band force uses physical bands occupying the
+outer 2%, 5% or 10% of the full roller length, with linear interpolation at
+band boundaries. Ties in nodal extrema use the first array index.
+
+Two saved 100 N 65x129 roots were independently re-audited and compared:
+
+| Quantity | Zero tilt | +0.25 mrad |
+|---|---:|---:|
+| Central film at `(0,0)` [nm] | 506.670 | 506.710 |
+| Minimum film [nm] | 372.592 | 357.059 |
+| Minimum position `(x,y)` [um] | `(25.081,+398.438)` | `(25.081,-406.250)` |
+| Peak pressure [MPa] | 788.877 | 789.003 |
+| Peak position `(x,y)` [um] | `(0,0)` | `(0,-15.625)` |
+| Force [N] | 100.000 | 100.000 |
+| Physical `Mx` [N m] | `-4.80e-18` | `+0.00137044` |
+| 2% end-band loads, negative/positive [N] | `0.014728/0.014728` | `0.018316/0.012037` |
+| 1%-peak clearance, inlet/outlet/negative-y/positive-y [cells] | `11/21/3/3` | `11/21/2/3` |
+
+Both have `independently_requalified_accepted_root` and valid, clean
+provenance. Separately integrating the original archived CPU fields
+reproduced the axial CSV, force, both pressure-centroid coordinates, moment,
+extrema, all end bands and 1%-peak clearances. The input archive hashes still
+match their original reports. A separate inexpensive legacy 65x129 root also
+passed CPU audit but retained `independent_audit_passed_provenance_incomplete`;
+its comparison command returned the expected exit code 2. The local
+[`comparison.json`](../results/finite_roller_engineering_comparison_20261217_1700/comparison.json)
+and [`axial-load plot`](../results/finite_roller_engineering_comparison_20261217_1700/comparison_axial_load.png)
+are generated results, not committed baselines. This qualifies the
+postprocessing for these two cases, not grid-converged spike/end behavior or
+experimental EHL validation. No nonlinear solves were run.
+
 ### Finite-roller contact-moment control
 
 The bounded moment-controlled extension keeps the existing gap

@@ -464,6 +464,34 @@ does not establish physical validation. Details and command syntax:
 The full suite passed `1107` tests with one skip; Ruff excluding the
 pre-existing untracked `.kilo` E501 passed.
 
+#### Saved-root engineering postprocessing (2026-12-17)
+
+The existing finite-roller metrics, independent CPU audit, provenance
+qualification, standard field plots and centerline CSVs already covered
+film/pressure extrema, force, moments, centroid and end-band loads. Added
+explicit central-film coordinates, per-boundary pressure-support clearances
+and axial pressure-integrated load CSVs and comparison plots. Summaries
+explicitly distinguish numerical results from physical validation.
+The new saved-root comparison accepts one to eight distinct reports,
+re-audits each state without solving, retains incomplete-provenance status,
+and refuses checkpoints or unaccepted roots and existing output directories.
+The existing transfer implementation file remained byte-identical so the
+qualified parent-transfer replay is not weakened.
+
+The previously qualified zero and +0.25 mrad 65x129 roots both pass
+independent CPU re-audit and provenance replay. Independent quadrature of
+the saved fields reproduces line-load CSVs, force, moments, centroid,
+extrema, end-band loads and 1%-peak clearance. An additional small legacy
+root passes CPU audit but remains explicitly provenance-incomplete and exits
+with status 2. Detailed values and
+reproduction command: [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+This qualifies reporting only for the tested roots; pressure thresholds,
+unresolved spikes, larger-grid resource use and physical validation remain
+limitations. No nonlinear solve or acceptance-gate change was made.
+The full suite passed `1112` tests with one skip; after a headless-plotting
+adjustment the focused suite passed `23`. Ruff excluding the pre-existing
+untracked `.kilo` E501 passed.
+
 **Completed next milestone:** simultaneous force-and-contact-moment closure
 at 769x577, using the existing donor/JFO model and hybrid CUDA/CPU backend.
 The zero target and the positive/negative moments from the prescribed

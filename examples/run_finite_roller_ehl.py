@@ -23,6 +23,7 @@ from ehl_solver.finite_roller_ehl import (
 )
 from ehl_solver.finite_roller_preflight import finite_roller_preflight
 from ehl_solver.finite_roller_reporting import (
+    add_finite_roller_engineering_outputs,
     capture_execution_context,
     finite_roller_transfer_settings,
     load_state_artifact,
@@ -37,7 +38,7 @@ from ehl_solver.hybrid_jfo import HybridJFOCorrectionSolver
 from ehl_solver.limited_audit import audit_limited_state
 from ehl_solver.limited_newton import LimitedNewtonError, solve_limited_load
 from ehl_solver.limited_system import LimitedLoadProbe
-from ehl_solver.visualization import write_run_summary
+from ehl_solver.visualization import write_axial_load_comparison, write_run_summary
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
@@ -291,10 +292,22 @@ def save_profiles(
         runtime_seconds=metrics["runtime_seconds"],
         field_archive_path=path,
     )
+    axial_load = write_axial_load_comparison(
+        [{
+            "id": "case",
+            "label": f"{stem}: {status}",
+            "y_m": profiles["axial_y_m"],
+            "line_load_n_per_m": profiles["axial_line_load_n_per_m"],
+        }],
+        directory=directory,
+        stem=stem,
+    )
     return {
         "field_archive": path.name,
         "run_summary_figure": figure.name,
         "run_summary_profiles": centerline.name,
+        "axial_load_plot": axial_load["plot"],
+        "axial_load_profile": axial_load["profiles"]["case"],
     }
 
 
@@ -621,6 +634,9 @@ def solve_case(
         root.state,
         independent_cpu_audit,
         spike_window_m=spike_window_m,
+    )
+    metrics, profiles = add_finite_roller_engineering_outputs(
+        metrics, profiles, probe.system.problem.x_m, probe.system.problem.y_m
     )
     if not independent_cpu_audit["numerically_accepted"]:
         report.update(

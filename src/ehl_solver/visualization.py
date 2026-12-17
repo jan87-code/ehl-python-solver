@@ -589,6 +589,64 @@ def plot_run_summary(
     return fig, profiles, metrics
 
 
+def write_axial_load_comparison(
+    series: list[dict[str, Any]], *, directory: str | Path, stem: str
+) -> dict[str, Any]:
+    """Write pressure-integrated axial loads in SI and a comparison plot."""
+    safe_stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", stem).strip("._")
+    if not safe_stem or not series:
+        raise ValueError("a filename-safe stem and at least one series are required")
+    checked = []
+    identifiers = set()
+    for item in series:
+        identifier = re.sub(r"[^A-Za-z0-9_.-]+", "_", item["id"]).strip("._")
+        if not identifier or identifier in identifiers:
+            raise ValueError("axial-load series require unique filename-safe identifiers")
+        identifiers.add(identifier)
+        y = np.asarray(item["y_m"], dtype=np.float64)
+        load = np.asarray(item["line_load_n_per_m"], dtype=np.float64)
+        if (
+            y.ndim != 1
+            or y.size < 2
+            or load.shape != y.shape
+            or not np.all(np.isfinite(y))
+            or not np.all(np.isfinite(load))
+            or np.any(np.diff(y) <= 0)
+        ):
+            raise ValueError("axial-load series must have finite matching ascending coordinates")
+        checked.append((identifier, item["label"], y, load))
+    output = Path(directory)
+    output.mkdir(parents=True, exist_ok=True)
+    figure, axis = plt.subplots(figsize=(8, 4.5))
+    paths = {}
+    try:
+        for identifier, label, y, load in checked:
+            path = output / f"{safe_stem}_{identifier}_axial_load.csv"
+            np.savetxt(
+                path,
+                np.column_stack((y, load)),
+                delimiter=",",
+                header="y_m,axial_line_load_n_per_m",
+                comments="",
+            )
+            paths[identifier] = path.name
+            axis.plot(y * 1e3, load, label=label)
+        axis.set(
+            xlabel="Axial coordinate y [mm]",
+            ylabel="Integrated pressure load [N/m]",
+            title="Computed EHL axial load distribution",
+        )
+        axis.legend(fontsize=8)
+        axis.grid(True, alpha=0.25)
+        figure.text(0.5, 0.01, "Numerical result; not physical validation", ha="center", fontsize=8)
+        figure.tight_layout(rect=(0, 0.04, 1, 1))
+        figure_path = output / f"{safe_stem}_axial_load.png"
+        figure.savefig(figure_path, dpi=200)
+    finally:
+        plt.close(figure)
+    return {"plot": figure_path.name, "profiles": paths}
+
+
 def write_run_summary(
     x_m: ArrayLike,
     y_m: ArrayLike,

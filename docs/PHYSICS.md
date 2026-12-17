@@ -481,6 +481,17 @@ axial transfer resolves convergence. Exact checkpoint paths, hashes,
 transfer settings, audits and memory accounting are recorded in
 [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
+The prescribed-tilt runner now records case/solver configuration, execution
+revision, seed-transfer lineage and state hashes, while explicitly tagging
+Newton checkpoints separately from accepted roots. The report-only
+`examples/qualify_finite_roller_saved_state.py` reproduces the independent
+CPU audit from saved states. The accepted `+0.5 mrad` legacy state passes
+that audit again, but its original execution/parent provenance and complete
+case configuration were not recorded; it remains provenance-incomplete.
+No solver physics or numerical acceptance gate changed, and no nonlinear
+solve was run for this reporting work. Details and the regenerated report
+are in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
 ### Contact-level finite-roller force-and-moment closure
 
 The bounded extension adds axial tilt `alpha` beside `h0` in the nonlinear

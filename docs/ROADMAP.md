@@ -339,6 +339,38 @@ copies and the factor-phase allowance. Do not launch the bounded solve yet.
 The +0.25 mrad, 769x577 root remains unqualified, and no moment-control
 evaluation is authorized.
 
+### Reproducible finite-roller execution and saved-state qualification (2026-12-17)
+
+The existing finite-roller runner already saved root/checkpoint fields,
+solver histories, independent CPU audits, CUDA/CPU parity and standardized
+plots/profiles. Its provenance did not identify the execution commit, exact
+parent artifact hashes, transfer settings or continuation lineage. Checkpoint
+archives also lacked an explicit non-root role, and there was no common
+machine-readable qualification summary that could be regenerated from a
+saved field.
+
+Added versioned execution provenance and a stable engineering-summary schema
+to new prescribed-tilt runs. Reports record the full case and solver
+configuration, Git commit/worktree state, seed-transfer function/settings,
+parent state and report hashes, and continuation lineage. New state archives
+carry an explicit accepted-root, unaccepted-final-state or
+intermediate-checkpoint role. Parent hash/status mismatches are rejected.
+The report-only `examples/qualify_finite_roller_saved_state.py` independently
+reconstructs the CPU qualification audit and validates new provenance without
+running Newton or changing EHL physics.
+
+The existing accepted `+0.5 mrad`, 769x577 root passes the repeated CPU
+audit, but its original report lacks commit, parent hashes and full case
+configuration. It is therefore recorded as independently re-audited with
+incomplete legacy provenance, not as fully reproducible. Focused tests and
+the saved-root audit pass; the full suite reports 1096 passed and 1 skipped.
+Ruff passes excluding the unrelated untracked `.kilo` tree; the full check
+still reports its existing E501 there. No nonlinear solve was launched.
+This milestone's reporting implementation is verified, while complete case
+provenance remains unqualified until a root is generated from a clean
+committed revision. Keep the +0.25 mrad 769x577 solve and intermediate
+moment control deferred until the documented resource gate is met.
+
 **Completed next milestone:** simultaneous force-and-contact-moment closure
 at 769x577, using the existing donor/JFO model and hybrid CUDA/CPU backend.
 The zero target and the positive/negative moments from the prescribed

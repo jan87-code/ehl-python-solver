@@ -1,0 +1,253 @@
+import json
+from dataclasses import asdict
+
+import pytest
+
+from ehl_solver.finite_roller_ehl import (
+    FiniteRollerEHLCase,
+    finite_roller_hertz_seed,
+    transfer_finite_roller_seed,
+)
+from ehl_solver.finite_roller_reporting import (
+    save_state_artifact,
+    sha256_file,
+    sha256_state,
+)
+from examples.qualify_finite_roller_saved_state import qualify_saved_state
+
+
+def test_saved_checkpoint_audit_never_qualifies_it_as_a_root(tmp_path):
+    case = FiniteRollerEHLCase(nx=17, ny=33, maximum_physical_nodes=20000)
+    state = finite_roller_hertz_seed(case)
+    case_dir = tmp_path / "small_case"
+    case_dir.mkdir()
+    report_path = case_dir / "small_case_report.json"
+    state_path = case_dir / "small_case_checkpoint_001.npz"
+    report_path.write_text(
+        json.dumps(
+            {
+                "status": "accepted_audited_root",
+                "case": case.physical_signature(),
+                "grid_nx_ny": [case.nx, case.ny],
+                "transport_fraction": 0.0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    save_state_artifact(
+        state_path,
+        state,
+        role="intermediate_newton_checkpoint",
+        provenance=None,
+        checkpoint_iteration=1,
+    )
+
+    summary = qualify_saved_state(report_path, state_path)
+
+    assert (
+        summary["qualification"]["status"]
+        == "intermediate_checkpoint_not_an_accepted_root"
+    )
+    assert summary["state_artifact"]["role"] == "intermediate_newton_checkpoint"
+    assert summary["qualification"]["provenance_valid"] is False
+
+
+def test_report_cannot_omit_provenance_embedded_in_accepted_state(tmp_path):
+    case = FiniteRollerEHLCase(nx=17, ny=33, maximum_physical_nodes=20000)
+    state = finite_roller_hertz_seed(case)
+    case_dir = tmp_path / "accepted_case"
+    case_dir.mkdir()
+    report_path = case_dir / "accepted_case_report.json"
+    state_path = case_dir / "accepted_case_accepted_state.npz"
+    provenance = {
+        "schema_version": 1,
+        "lineage_root": str(tmp_path),
+        "initial_seed_state_sha256": sha256_state(state),
+        "execution": {
+            "execution_commit": "a" * 40,
+            "working_tree_clean": True,
+            "tracked_diff_sha256": "b" * 64,
+            "command": ["python", "runner.py"],
+        },
+        "case_configuration": {
+            **case.physical_signature(),
+            "nx": case.nx,
+            "ny": case.ny,
+        },
+        "seed": {
+            "kind": "hertz_initial_guess",
+            "function": "finite_roller_hertz_seed",
+            "parent": None,
+            "transfer": None,
+        },
+        "continuation_lineage": [],
+    }
+    save_state_artifact(
+        state_path,
+        state,
+        role="accepted_root",
+        provenance=provenance,
+    )
+    report_path.write_text(
+        json.dumps(
+            {
+                "status": "accepted_audited_root",
+                "case": case.physical_signature(),
+                "grid_nx_ny": [case.nx, case.ny],
+                "transport_fraction": 0.0,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="provenance missing from its report"):
+        qualify_saved_state(report_path, state_path)
+
+
+def test_continuation_reaudit_verifies_parent_hashes_and_lineage(tmp_path):
+    parent_dir = tmp_path / "parent"
+    child_dir = tmp_path / "child"
+    parent_dir.mkdir()
+    child_dir.mkdir()
+    parent_case = FiniteRollerEHLCase(
+        nx=17, ny=33, maximum_physical_nodes=20000
+    )
+    child_case = FiniteRollerEHLCase(
+        nx=17,
+        ny=33,
+        axial_tilt_rad=0.00025,
+        maximum_physical_nodes=20000,
+    )
+    parent_state = finite_roller_hertz_seed(parent_case)
+    child_state = transfer_finite_roller_seed(parent_case, parent_state, child_case)
+    execution = {
+        "execution_commit": "a" * 40,
+        "working_tree_clean": True,
+        "tracked_diff_sha256": "b" * 64,
+        "command": ["python", "runner.py"],
+    }
+
+    parent_provenance = {
+        "schema_version": 1,
+        "lineage_root": str(tmp_path),
+        "initial_seed_state_sha256": sha256_state(parent_state),
+        "execution": execution,
+        "case_configuration": asdict(parent_case),
+        "seed": {
+            "kind": "hertz_initial_guess",
+            "function": "finite_roller_hertz_seed",
+            "parent": None,
+            "transfer": None,
+        },
+        "continuation_lineage": [],
+    }
+    parent_state_path = parent_dir / "parent_accepted_state.npz"
+    save_state_artifact(
+        parent_dir / "parent_checkpoint_000.npz",
+        parent_state,
+        role="intermediate_newton_checkpoint",
+        provenance=parent_provenance,
+        checkpoint_iteration=0,
+    )
+    parent_artifact = save_state_artifact(
+        parent_state_path,
+        parent_state,
+        role="accepted_root",
+        provenance=parent_provenance,
+    )
+    parent_report_path = parent_dir / "parent_report.json"
+    parent_report = {
+        "status": "accepted_audited_root",
+        "case": parent_case.physical_signature(),
+        "case_configuration": asdict(parent_case),
+        "grid_nx_ny": [parent_case.nx, parent_case.ny],
+        "transport_fraction": 0.0,
+        "state_artifact": parent_artifact,
+        "provenance": parent_provenance,
+    }
+    parent_report_path.write_text(json.dumps(parent_report), encoding="utf-8")
+    parent_record = {
+        "state_path": "parent/parent_accepted_state.npz",
+        "state_archive_sha256": parent_artifact["archive_sha256"],
+        "state_array_sha256": parent_artifact["array_sha256"],
+        "report_path": "parent/parent_report.json",
+        "report_sha256": sha256_file(parent_report_path),
+        "report_status": "accepted_audited_root",
+        "case_configuration": asdict(parent_case),
+    }
+    parent_lineage_entry = {
+        key: parent_record[key]
+        for key in (
+            "state_path",
+            "state_archive_sha256",
+            "state_array_sha256",
+            "report_path",
+            "report_sha256",
+            "report_status",
+        )
+    }
+    child_provenance = {
+        "schema_version": 1,
+        "lineage_root": str(tmp_path),
+        "initial_seed_state_sha256": sha256_state(child_state),
+        "execution": execution,
+        "case_configuration": asdict(child_case),
+        "seed": {
+            "kind": "accepted_state_transfer",
+            "function": "transfer_finite_roller_seed",
+            "parent": parent_record,
+            "transfer": {
+                "function": "transfer_finite_roller_seed",
+                "implementation_sha256": "f" * 64,
+                "extrapolation": False,
+                "boundary_pressure_zeroed": True,
+                "pressure_renormalized_to_target_load": True,
+                "interpolation": "none; source and target axes are identical",
+                "theta_policy": "copy or linearly interpolate",
+                "offset_policy": "preserve/adjust h0",
+                "source_grid_ny_nx": [parent_case.ny, parent_case.nx],
+                "target_grid_ny_nx": [child_case.ny, child_case.nx],
+                "source_domain_half_width_x_m": parent_case.domain_half_width_x_m,
+                "target_domain_half_width_x_m": child_case.domain_half_width_x_m,
+                "source_tilt_rad": parent_case.axial_tilt_rad,
+                "target_tilt_rad": child_case.axial_tilt_rad,
+            },
+        },
+        "continuation_lineage": [parent_lineage_entry],
+    }
+    child_checkpoint_path = child_dir / "child_checkpoint_000.npz"
+    save_state_artifact(
+        child_checkpoint_path,
+        child_state,
+        role="intermediate_newton_checkpoint",
+        provenance=child_provenance,
+        checkpoint_iteration=0,
+    )
+    child_state_path = child_dir / "child_unaccepted_final_state.npz"
+    child_artifact = save_state_artifact(
+        child_state_path,
+        child_state,
+        role="unaccepted_final_state",
+        provenance=child_provenance,
+    )
+    child_report_path = child_dir / "child_report.json"
+    child_report = {
+        "status": "nonlinear_or_audit_failure",
+        "case": child_case.physical_signature(),
+        "case_configuration": asdict(child_case),
+        "grid_nx_ny": [child_case.nx, child_case.ny],
+        "transport_fraction": 0.0,
+        "state_artifact": child_artifact,
+        "provenance": child_provenance,
+    }
+    child_report_path.write_text(json.dumps(child_report), encoding="utf-8")
+
+    summary = qualify_saved_state(child_report_path, child_state_path)
+    assert summary["qualification"]["provenance_valid"] is True
+
+    parent_report_path.write_text(
+        parent_report_path.read_text(encoding="utf-8") + " ",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="parent report hash does not match"):
+        qualify_saved_state(child_report_path, child_state_path)

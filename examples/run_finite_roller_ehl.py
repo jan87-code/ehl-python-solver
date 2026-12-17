@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
@@ -19,11 +21,23 @@ from ehl_solver.finite_roller_ehl import (
     transfer_finite_roller_seed,
     verify_finite_roller_cuda_parity,
 )
+from ehl_solver.finite_roller_reporting import (
+    capture_execution_context,
+    load_state_artifact,
+    make_engineering_summary,
+    provenance_validation_errors,
+    save_state_artifact,
+    sha256_file,
+    sha256_state,
+    write_engineering_summary,
+)
 from ehl_solver.hybrid_jfo import HybridJFOCorrectionSolver
 from ehl_solver.limited_audit import audit_limited_state
 from ehl_solver.limited_newton import LimitedNewtonError, solve_limited_load
 from ehl_solver.limited_system import LimitedLoadProbe
 from ehl_solver.visualization import write_run_summary
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
 
 def json_value(value):
@@ -154,7 +168,7 @@ def physical_node_budget(nx, ny):
     raise ValueError(f"{node_count} grid nodes exceed the 450000-node budget")
 
 
-def write_history_and_heartbeat(directory, stem):
+def write_history_and_heartbeat(directory, stem, provenance=None):
     heartbeat_path = directory / f"{stem}_heartbeat.jsonl"
     checkpoint_timing = {"wall_seconds": 0.0, "count": 0}
 
@@ -167,10 +181,17 @@ def write_history_and_heartbeat(directory, stem):
     def state_observer(iteration, state, audit):
         checkpoint = directory / f"{stem}_checkpoint_{iteration:03d}.npz"
         started = time.perf_counter()
-        np.savez_compressed(
+        save_state_artifact(
             checkpoint,
-            state=state,
-            audit_json=np.asarray(json.dumps(json_value(audit), allow_nan=False)),
+            state,
+            role="intermediate_newton_checkpoint",
+            provenance=provenance,
+            checkpoint_iteration=iteration,
+            extra_arrays={
+                "audit_json": np.asarray(
+                    json.dumps(json_value(audit), allow_nan=False)
+                )
+            },
         )
         checkpoint_timing["wall_seconds"] += time.perf_counter() - started
         checkpoint_timing["count"] += 1
@@ -178,7 +199,18 @@ def write_history_and_heartbeat(directory, stem):
     return state_observer, heartbeat_observer, checkpoint_timing
 
 
-def save_profiles(directory, stem, case, probe, state, metrics, profiles, audit):
+def save_profiles(
+    directory,
+    stem,
+    case,
+    probe,
+    state,
+    metrics,
+    profiles,
+    audit,
+    *,
+    status="accepted_numerical_root",
+):
     problem = probe.system.problem
     pressure, theta, film = probe.fields(state)
     path = directory / f"{stem}_fields.npz"
@@ -250,7 +282,7 @@ def save_profiles(directory, stem, case, probe, state, metrics, profiles, audit)
         case_name=stem,
         load_n=case.load_n,
         formulation="donor-jfo-roelands-dh",
-        status="accepted_numerical_root",
+        status=status,
         force_audit=audit,
         newton_corrections=metrics["newton_corrections"],
         backend="CUDA float64 with CPU SuperLU and independent CPU audits",
@@ -264,6 +296,169 @@ def save_profiles(directory, stem, case, probe, state, metrics, profiles, audit)
     }
 
 
+def _case_configuration(case):
+    return json_value(asdict(case))
+
+
+def _accepted_parent_artifact(output, label, parent_case, parent_state):
+    stem = f"{label}_{parent_case.nx}x{parent_case.ny}"
+    directory = Path(output) / stem
+    state_path = directory / f"{stem}_accepted_state.npz"
+    report_path = directory / f"{stem}_report.json"
+    if not state_path.is_file() or not report_path.is_file():
+        raise FileNotFoundError(f"accepted parent artifacts are missing for {stem}")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    if report.get("status") != "accepted_audited_root":
+        raise ValueError(f"continuation parent {stem} is not an accepted audited root")
+    if report.get("case_configuration") != _case_configuration(parent_case):
+        raise ValueError(f"continuation parent case configuration differs for {stem}")
+    parent, metadata = load_state_artifact(state_path)
+    if metadata.get("role") != "accepted_root":
+        raise ValueError(f"continuation parent {stem} is not tagged as an accepted root")
+    if metadata["array_sha256"] != sha256_state(parent_state):
+        raise ValueError(f"in-memory parent state does not match {state_path}")
+    artifact = report.get("state_artifact")
+    if not isinstance(artifact, dict) or (
+        artifact.get("archive_sha256") != metadata["archive_sha256"]
+        or artifact.get("array_sha256") != metadata["array_sha256"]
+    ):
+        raise ValueError(f"accepted parent hashes do not match {state_path}")
+    parent_provenance = report.get("provenance")
+    errors = provenance_validation_errors(parent_provenance)
+    if errors:
+        raise ValueError(
+            f"continuation parent {stem} has incomplete provenance: "
+            + "; ".join(errors)
+        )
+    if (
+        parent_provenance.get("case_configuration") != report["case_configuration"]
+        or metadata.get("provenance") != parent_provenance
+    ):
+        raise ValueError(f"continuation parent report/state provenance differs for {stem}")
+    return {
+        "state_path": state_path.relative_to(output).as_posix(),
+        "state_archive_sha256": metadata["archive_sha256"],
+        "state_array_sha256": metadata["array_sha256"],
+        "report_path": report_path.relative_to(output).as_posix(),
+        "report_sha256": sha256_file(report_path),
+        "report_status": report["status"],
+        "case_configuration": report["case_configuration"],
+        "continuation_lineage": parent_provenance["continuation_lineage"],
+    }
+
+
+def _case_provenance(
+    execution, case, seed_case, seed_state, mirror_seed, parent, output
+):
+    if seed_state is None:
+        seed = {
+            "kind": "hertz_initial_guess",
+            "function": "finite_roller_hertz_seed",
+            "parent": None,
+            "transfer": None,
+        }
+        lineage = []
+    else:
+        if parent is None:
+            raise ValueError("a transferred seed requires a verified accepted parent")
+        same_axes = (
+            (seed_case.nx, seed_case.ny) == (case.nx, case.ny)
+            and seed_case.domain_half_width_x_m == case.domain_half_width_x_m
+        )
+        function = (
+            "mirror_finite_roller_seed" if mirror_seed else "transfer_finite_roller_seed"
+        )
+        transfer = {
+            "function": function,
+            "implementation_sha256": sha256_file(
+                REPOSITORY_ROOT / "src" / "ehl_solver" / "finite_roller_ehl.py"
+            ),
+            "source_grid_ny_nx": [seed_case.ny, seed_case.nx],
+            "target_grid_ny_nx": [case.ny, case.nx],
+            "source_domain_half_width_x_m": seed_case.domain_half_width_x_m,
+            "target_domain_half_width_x_m": case.domain_half_width_x_m,
+            "source_tilt_rad": seed_case.axial_tilt_rad,
+            "target_tilt_rad": case.axial_tilt_rad,
+            "interpolation": (
+                "none; source and target axes are identical"
+                if same_axes and not mirror_seed
+                else (
+                    "reverse y rows"
+                    if mirror_seed
+                    else "linear RegularGridInterpolator on (y,x)"
+                )
+            ),
+            "extrapolation": False,
+            "boundary_pressure_zeroed": True,
+            "pressure_renormalized_to_target_load": True,
+            "theta_policy": (
+                "reverse y rows"
+                if mirror_seed
+                else "copy on identical axes or linearly interpolate without clipping"
+            ),
+            "offset_policy": (
+                "preserve source h0"
+                if mirror_seed
+                else "source h0 plus half_length*abs(tan(target_tilt)-tan(source_tilt))"
+            ),
+        }
+        seed = {
+            "kind": (
+                "mirrored_accepted_root" if mirror_seed else "accepted_state_transfer"
+            ),
+            "function": function,
+            "parent": {
+                key: value
+                for key, value in parent.items()
+                if key != "continuation_lineage"
+            },
+            "transfer": transfer,
+        }
+        lineage = list(parent["continuation_lineage"]) + [
+            {
+                key: parent[key]
+                for key in (
+                    "state_path",
+                    "state_archive_sha256",
+                    "state_array_sha256",
+                    "report_path",
+                    "report_sha256",
+                    "report_status",
+                )
+            }
+        ]
+    resolved_output = Path(output).resolve()
+    try:
+        lineage_root = resolved_output.relative_to(REPOSITORY_ROOT).as_posix()
+    except ValueError:
+        lineage_root = str(resolved_output)
+    return {
+        "schema_version": 1,
+        "execution": execution,
+        "lineage_root": lineage_root,
+        "case_configuration": _case_configuration(case),
+        "seed": seed,
+        "continuation_lineage": lineage,
+    }
+
+
+def _write_case_engineering_summary(directory, stem, report, state_artifact):
+    report_path = directory / f"{stem}_report.json"
+    summary = make_engineering_summary(
+        case_configuration=report["case_configuration"],
+        state_artifact=state_artifact,
+        source_solver_status=report.get("status"),
+        provenance=report.get("provenance"),
+        independent_cpu_audit=report.get("independent_cpu_audit", {}),
+        engineering_metrics=report.get(
+            "metrics", report.get("failure_diagnostics", {})
+        ),
+        source_report_sha256=sha256_file(report_path),
+        solver_configuration=report.get("solver_configuration"),
+    )
+    write_engineering_summary(directory / f"{stem}_engineering_summary.json", summary)
+
+
 def solve_case(
     output,
     label,
@@ -274,6 +469,8 @@ def solve_case(
     seed_state=None,
     mirror_seed=False,
     spike_window_m=None,
+    parent_artifact=None,
+    execution=None,
 ):
     budget = physical_node_budget(nx, ny)
     case = FiniteRollerEHLCase(
@@ -285,11 +482,21 @@ def solve_case(
     stem = f"{label}_{nx}x{ny}"
     directory = output / stem
     directory.mkdir()
+    provenance = _case_provenance(
+        execution,
+        case,
+        seed_case,
+        seed_state,
+        mirror_seed,
+        parent_artifact,
+        output,
+    )
     state_observer, heartbeat_observer, checkpoint_timing = write_history_and_heartbeat(
-        directory, stem
+        directory, stem, provenance
     )
     report = {
         "case": json_value(case.physical_signature()),
+        "case_configuration": _case_configuration(case),
         "grid_nx_ny": [nx, ny],
         "array_order": "(ny,nx)",
         "entrainment_direction": "+x",
@@ -299,6 +506,15 @@ def solve_case(
         "transport": "donor",
         "transport_fraction": 0.0,
         "seed": "pending",
+        "provenance": provenance,
+        "solver_configuration": {
+            "correction_solver": "hybrid CUDA float64 JFO with CPU SuperLU",
+            "maximum_iterations": 30,
+            "maximum_krylov_cycles": 10,
+            "gmres_restart": 60,
+            "workspace_limit_bytes": 2**30,
+            "local_balance_tolerance": 1e-10,
+        },
         "status": "running",
     }
     initial_state = None
@@ -328,6 +544,12 @@ def solve_case(
                 report["seed"] = "interpolated accepted lower-grid or zero-tilt state"
         finally:
             seed_transfer_wall_seconds = time.perf_counter() - seed_transfer_started
+        provenance["initial_seed_state_sha256"] = sha256_state(initial_state)
+        provenance_errors = provenance_validation_errors(provenance)
+        if provenance_errors:
+            raise ValueError(
+                "case provenance is invalid: " + "; ".join(provenance_errors)
+            )
         if not probe.feasible(initial_state):
             raise ValueError(
                 f"{stem} starting state failed the original strict feasibility gate"
@@ -347,9 +569,15 @@ def solve_case(
             local_balance_tolerance=1e-10,
         )
     except LimitedNewtonError as exc:
-        np.savez_compressed(directory / f"{stem}_failed_state.npz", state=exc.state)
+        artifact = save_state_artifact(
+            directory / f"{stem}_failed_state.npz",
+            exc.state,
+            role="unaccepted_final_state",
+            provenance=provenance,
+        )
         report.update(
             status="nonlinear_or_audit_failure",
+            state_artifact=artifact,
             failure_reason=str(exc),
             failure_diagnostics=state_diagnostics(case, probe, exc.state),
             last_audit=json_value(exc.audit),
@@ -364,6 +592,7 @@ def solve_case(
         (directory / f"{stem}_report.json").write_text(
             json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
         )
+        _write_case_engineering_summary(directory, stem, report, artifact)
         return None, report
     except (ValueError, RuntimeError, FloatingPointError, OverflowError) as exc:
         report.update(
@@ -382,12 +611,20 @@ def solve_case(
             complete_wall_seconds=time.perf_counter() - started,
         )
         if initial_state is not None:
-            np.savez_compressed(
-                directory / f"{stem}_failed_state.npz", state=initial_state
+            artifact = save_state_artifact(
+                directory / f"{stem}_failed_state.npz",
+                initial_state,
+                role="unaccepted_final_state",
+                provenance=provenance,
             )
+            report["state_artifact"] = artifact
         (directory / f"{stem}_report.json").write_text(
             json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
         )
+        if initial_state is not None:
+            _write_case_engineering_summary(
+                directory, stem, report, report["state_artifact"]
+            )
         return None, report
     runtime = time.perf_counter() - started
     audit_started = time.perf_counter()
@@ -414,12 +651,17 @@ def solve_case(
             cpu_audit_wall_seconds=cpu_audit_wall,
             complete_wall_seconds=time.perf_counter() - started,
         )
-        np.savez_compressed(
-            directory / f"{stem}_cpu_audit_failed_state.npz", state=root.state
+        artifact = save_state_artifact(
+            directory / f"{stem}_cpu_audit_failed_state.npz",
+            root.state,
+            role="unaccepted_final_state",
+            provenance=provenance,
         )
+        report["state_artifact"] = artifact
         (directory / f"{stem}_report.json").write_text(
             json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
         )
+        _write_case_engineering_summary(directory, stem, report, artifact)
         return None, report
     try:
         parity_started = time.perf_counter()
@@ -441,30 +683,64 @@ def solve_case(
             parity_wall_seconds=time.perf_counter() - parity_started,
             complete_wall_seconds=time.perf_counter() - started,
         )
-        np.savez_compressed(directory / f"{stem}_parity_failed_state.npz", state=root.state)
+        artifact = save_state_artifact(
+            directory / f"{stem}_parity_failed_state.npz",
+            root.state,
+            role="unaccepted_final_state",
+            provenance=provenance,
+        )
+        report["state_artifact"] = artifact
         (directory / f"{stem}_report.json").write_text(
             json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
         )
+        _write_case_engineering_summary(directory, stem, report, artifact)
         return None, report
     metrics["newton_corrections"] = len(root.history)
     metrics["runtime_seconds"] = runtime
     metrics["solver_wall_seconds"] = runtime
     metrics["cpu_audit_wall_seconds"] = cpu_audit_wall
     metrics["parity_wall_seconds"] = parity_wall
+    root_accepted = bool(
+        root.audit["numerically_accepted"]
+        and root.audit["requested_tolerance_satisfied"]
+        and independent_cpu_audit["numerically_accepted"]
+        and parity.get("passed", False)
+    )
+    status = "accepted_audited_root" if root_accepted else (
+        "solver_returned_but_acceptance_gate_failed"
+    )
     summary_started = time.perf_counter()
     summary_files = save_profiles(
-        directory, stem, case, probe, root.state, metrics, profiles, root.audit
+        directory,
+        stem,
+        case,
+        probe,
+        root.state,
+        metrics,
+        profiles,
+        root.audit,
+        status=(
+            "accepted_numerical_root"
+            if root_accepted
+            else "solver_returned_but_acceptance_gate_failed"
+        ),
     )
     summary_wall = time.perf_counter() - summary_started
     metrics["summary_io_wall_seconds"] = summary_wall
-    np.savez_compressed(directory / f"{stem}_accepted_state.npz", state=root.state)
+    artifact_name = (
+        f"{stem}_accepted_state.npz"
+        if root_accepted
+        else f"{stem}_unaccepted_final_state.npz"
+    )
+    state_artifact = save_state_artifact(
+        directory / artifact_name,
+        root.state,
+        role="accepted_root" if root_accepted else "unaccepted_final_state",
+        provenance=provenance,
+    )
     report.update(
-        status=(
-            "accepted_audited_root"
-            if root.audit["numerically_accepted"]
-            and root.audit["requested_tolerance_satisfied"]
-            else "solver_returned_but_acceptance_gate_failed"
-        ),
+        status=status,
+        state_artifact=state_artifact,
         metrics=json_value(metrics),
         audit=json_value(root.audit),
         independent_cpu_audit=json_value(independent_cpu_audit),
@@ -484,6 +760,7 @@ def solve_case(
     (directory / f"{stem}_report.json").write_text(
         json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
     )
+    _write_case_engineering_summary(directory, stem, report, state_artifact)
     if report["status"] != "accepted_audited_root":
         return None, report
     return root, report
@@ -645,10 +922,17 @@ def refinement_differences(
     return result
 
 
-def run_grid(output, nx, ny, previous=None):
+def run_grid(output, nx, ny, previous=None, execution=None):
     budget = physical_node_budget(nx, ny)
     roots, reports = {}, {}
     source_a = None if previous is None else previous["A"]
+    parent_a = (
+        None
+        if source_a is None
+        else _accepted_parent_artifact(
+            output, "A_symmetric", source_a[0], source_a[1].state
+        )
+    )
     root_a, report_a = solve_case(
         output,
         "A_symmetric",
@@ -657,6 +941,8 @@ def run_grid(output, nx, ny, previous=None):
         0.0,
         None if source_a is None else source_a[0],
         None if source_a is None else source_a[1].state,
+        parent_artifact=parent_a,
+        execution=execution,
     )
     reports["A_symmetric"] = report_a
     if root_a is None:
@@ -677,6 +963,9 @@ def run_grid(output, nx, ny, previous=None):
         case = FiniteRollerEHLCase(
             nx=nx, ny=ny, axial_tilt_rad=tilt, maximum_physical_nodes=budget
         )
+        parent = _accepted_parent_artifact(
+            output, "A_symmetric", case_a, root_a.state
+        )
         root, report = solve_case(
             output,
             label,
@@ -685,6 +974,8 @@ def run_grid(output, nx, ny, previous=None):
             tilt,
             case_a,
             root_a.state,
+            parent_artifact=parent,
+            execution=execution,
         )
         reports[label] = report
         if root is None:
@@ -693,6 +984,9 @@ def run_grid(output, nx, ny, previous=None):
     plus_case, plus_root = roots["B_plus"]
     minus_case = FiniteRollerEHLCase(
         nx=nx, ny=ny, axial_tilt_rad=-0.00025, maximum_physical_nodes=budget
+    )
+    parent = _accepted_parent_artifact(
+        output, "B_plus_0p00025", plus_case, plus_root.state
     )
     minus_root, minus_report = solve_case(
         output,
@@ -703,6 +997,8 @@ def run_grid(output, nx, ny, previous=None):
         plus_case,
         plus_root.state,
         mirror_seed=True,
+        parent_artifact=parent,
+        execution=execution,
     )
     reports["B_minus_0p00025"] = minus_report
     if minus_root is None:
@@ -741,10 +1037,15 @@ def main(argv=None):
         grids = [(65, 129), (129, 257)]
     if args.refine:
         grids.append((193, 385))
+    command_args = list(sys.argv[1:] if argv is None else argv)
+    execution = capture_execution_context(
+        REPOSITORY_ROOT,
+        [sys.executable, str(Path(__file__).resolve()), *command_args],
+    )
     previous = None
     previous_reports = None
     for nx, ny in grids:
-        roots, grid_reports = run_grid(output, nx, ny, previous)
+        roots, grid_reports = run_grid(output, nx, ny, previous, execution)
         reports[f"{nx}x{ny}"] = grid_reports
         (output / "report.json").write_text(
             json.dumps(json_value(reports), indent=2, allow_nan=False) + "\n",

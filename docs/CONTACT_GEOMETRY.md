@@ -474,6 +474,68 @@ Current headroom is well below both limits. Do not start the +0.25 mrad
 nonlinear solve on this system state; do not alter equations, GMRES restart,
 tolerances or acceptance gates.
 
+### Reproducible finite-roller execution and qualification reporting (2026-12-17)
+
+The existing prescribed-tilt runner already serialized the finite-roller
+case signature, Newton/GMRES history, solver checkpoints, final accepted-state
+archive, independent CPU load/mass/JFO/film/elasticity audit, CUDA/CPU parity,
+and standardized figures and profiles. The gap was provenance and artifact
+semantics: older reports did not record the execution commit, exact parent
+state/report hashes, complete case configuration, transfer settings or
+continuation lineage. Checkpoints were distinguishable by filename but not
+by metadata, and the standardized visualization metadata was not a stable
+engineering qualification record.
+
+New `run_finite_roller_ehl.py` outputs now include versioned provenance with
+the Git execution commit, working-tree state and tracked-diff hash, command,
+full dataclass case configuration, solver settings, seed operation, transfer
+function/settings, parent state archive and canonical-array hashes, parent
+report hash, and inherited continuation lineage. Seed transfers are accepted
+only from a saved root whose report, role and hashes agree. New checkpoints
+embed the `intermediate_newton_checkpoint` role and provenance; a checkpoint
+is never promoted to an accepted root by its residual or audit fields. A final
+state is named and tagged `accepted_root` only after the solver's existing
+acceptance gate, independent CPU audit and CUDA/CPU parity pass; otherwise it
+is retained as an unaccepted final state. The EHL equations, tolerances and
+acceptance criteria are unchanged.
+Canonical state hashes use little-endian float64 values in C order; archive
+hashes separately identify the exact compressed NPZ files. The lineage root
+is repository-relative when possible; parent artifact paths are relative to
+that root.
+
+Each completed prescribed-tilt case writes a stable
+`*_engineering_summary.json` with case/axis/unit metadata, state hashes,
+qualification outcome, independent audit, engineering metrics, provenance
+and solver settings. To regenerate a CPU-only qualification record without
+solving, run:
+
+```powershell
+python examples/qualify_finite_roller_saved_state.py --report <case_report.json>
+```
+
+The command verifies embedded and report provenance and, for new continuation
+states, checks the parent report/state hashes and complete lineage before
+auditing. It returns success only for a provenance-complete accepted root;
+legacy reports still produce an audit file but exit nonzero. Existing
+accepted roots remain auditable even though their original provenance cannot
+be recovered. The accepted `+0.5 mrad`, 769x577 legacy state was independently
+re-audited: the unchanged CPU gates pass, with
+100 N force, `3.9045e-11` relative local mass balance, `9.7182e-16` global
+balance, `3.3166e-22` maximum complementarity, and `2.118e-21 m` film/
+elasticity reconstruction error. Its report predates provenance and omits
+the complete case config, so the generated status is
+`independent_audit_passed_provenance_incomplete`, not a fully reproducible
+qualification. The machine-readable local report is
+[`../results/finite_roller_qualification_reaudit_20261217_1250/D_plus_000500urad_769x577_qualification.json`](../results/finite_roller_qualification_reaudit_20261217_1250/D_plus_000500urad_769x577_qualification.json).
+
+Focused reporting tests cover missing/mismatched hashes, parent lineage,
+legacy incompleteness and checkpoint/root separation. No nonlinear EHL solve
+was run for this reporting milestone. Its reporting and legacy re-audit paths
+are verified; provenance-complete reproduction still requires a new
+accepted case executed from a clean, committed revision. The intermediate
+moment root and the +0.25 mrad 769x577 solve remain deferred by the memory
+gate above.
+
 ### Finite-roller contact-moment control
 
 The bounded moment-controlled extension keeps the existing gap

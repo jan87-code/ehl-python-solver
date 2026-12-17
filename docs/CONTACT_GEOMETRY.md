@@ -310,15 +310,74 @@ set counters are not. Exact checkpoint reproduction with the current
 transfer helper establishes the saved array lineage, but cannot prove which
 repository revision produced the original process.
 
-One bounded experiment to test this path at an intermediate angle is a
-single prescribed `+0.25 mrad`, 769x577 solve seeded by transferring the
-accepted `+0.25 mrad`, 769x513 root. This isolates same-tilt axial-grid
-transfer and the nearest accepted seed from the prior interrupted attempt's
-`+0.50`-to-`+0.25 mrad` jump. Keep the existing iteration/Krylov limits and
-acceptance gates; require a resource preflight because the earlier
-769x577 attempt approached the system memory limit. Do not use checkpoint
-014 or start an outer moment solve unless this inner root passes every
-independent audit.
+#### Same-tilt +0.25 mrad axial-transfer preflight (2026-12-17)
+
+The accepted parent is
+[`../results/finite_roller_ehl_xref_20261120_152600_retry1/B_plus_0p00025_769x513/B_plus_0p00025_769x513_accepted_state.npz`](../results/finite_roller_ehl_xref_20261120_152600_retry1/B_plus_0p00025_769x513/B_plus_0p00025_769x513_accepted_state.npz).
+Its report says `accepted_audited_root`, with passing independent CPU audit
+and CUDA/CPU parity. The parent array is exactly equal to the final saved
+[`checkpoint_005.npz`](../results/finite_roller_ehl_xref_20261120_152600_retry1/B_plus_0p00025_769x513/B_plus_0p00025_769x513_checkpoint_005.npz).
+The parent state has 783,875 float64 entries; its little-endian C-order array
+SHA-256 is
+`739b5d1951a586070f48a96345977c172a87ccd0fcd171476d6795cc94c81250`.
+The accepted-state and checkpoint NPZ file hashes are respectively
+`f46717953bdcc5d21e197c16e576a34ce9be809e9e28048de78ec8baf6db91cb` and
+`0b811f58426856feefeea87ee18133b1a4248965203a9d136ce39af79b4bc838`.
+
+The exact transfer was executed at commit
+`32514ab90336d1cebd13c25d4d9965d382b4454c`, using
+`transfer_finite_roller_seed` from
+[`../src/ehl_solver/finite_roller_ehl.py`](../src/ehl_solver/finite_roller_ehl.py)
+(source SHA-256
+`0f267c4d7383be2b01bbd8dd5169e71aac4376df787d91aaf4b78c3719749636`).
+Only `Ny` changed: `(ny,nx)=(513,769)` to `(577,769)`, with `Nx`, physical
+parameters, `+0.00025 rad` prescribed tilt, and domain endpoints fixed.
+The helper interpolated pressure and theta onto the finer y-axis, zeroed
+pressure on boundary nodes, renormalized pressure to the unchanged 100 N
+load, and packed the target state using the existing target-grid film and
+elasticity representation. Transfer took 2.15 s.
+
+The transferred seed is strictly field-feasible: pressure ranges from
+`-1.09e-13` to `845.44 MPa` (the negative value is roundoff), theta from
+`0.05604` to `1`, and film from `336.942 nm` to `8.6461 um`, above the
+`1e-12 m` floor. The independent CPU force integral is
+`99.99999999999999 N` (relative error `-1.11e-16`), and independent
+zero-padded FFT elasticity reconstructs film within `2.12e-21 m`.
+However, it is only an initial guess: scaled mass residual L2/L-infinity is
+`0.14751 / 0.01529`, scaled JFO residual L2/L-infinity is
+`1.9540e-4 / 6.8263e-5`, and independently recomputed relative local/global
+mass errors are `1.0355e-2 / 4.3711e-4`; maximum independent complementarity
+is `8.0091e-8`. The existing independent root audit therefore rejects it.
+
+Against the prior reverse-seeded `+0.50` to `+0.25 mrad` checkpoint 000 on
+the same 769x577 grid, this same-tilt parent transfer reduces initial mass
+residual L2 from `2.7186` to `0.14751` and improves local/global mass balance
+from `3.778e-2 / 9.622e-2` to `1.035e-2 / 4.371e-4`. But JFO L2 changes
+from `4.33e-21` to `1.954e-4`, and maximum complementarity from
+`3.32e-22` to `8.01e-8`. Thus the seed materially improves the mass blocks
+but introduces a nonzero complementarity defect; it is not uniformly better
+and does not demonstrate that the nonlinear solve will converge. This
+saved-state comparison was CPU-only and did not evaluate a moment target.
+
+The reproducible audit report and transferred seed are preserved under
+[`../results/finite_roller_axial_plus_000250_20261217_1137/`](../results/finite_roller_axial_plus_000250_20261217_1137/).
+The target state array SHA-256 (little-endian float64, C order) is
+`a2c97402af3d535ab5df72be1c75319ccc85520efc75362b12146c6418ca18dc`;
+the compressed target NPZ hash is
+`cc4ae10a848bb2dfcd6f637fc2b70d97f4dbc5201fcce8891b01707222c52711`.
+
+The solver was **not launched**. At preflight, 29.71 GiB physical RAM was
+available; subtracting the prior 26.6 GiB solver RSS peak leaves only
+3.11 GiB, less than the 4.6 GiB free when the earlier 769x577 run was
+stopped for memory pressure. The transfer/audit process itself peaked at
+0.45 GiB working set and 1.37 GiB private memory, but this does not bound
+nonlinear-solve memory. SuperLU factor memory remains unmeasured because no
+factorization was run. The available margin is not adequate to safely
+proceed under the previous resource evidence. Consequently the
+`+0.25 mrad`, 769x577 EHL root remains unqualified; whether the improved
+same-tilt seed resolves the prior initialization/convergence difficulty is
+unknown. Do not start moment control. Reconsider one unchanged bounded solve
+only after a safer memory margin and SuperLU-aware preflight are available.
 
 ### Finite-roller contact-moment control
 

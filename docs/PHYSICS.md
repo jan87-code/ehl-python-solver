@@ -463,11 +463,20 @@ revision remain unknown. Reported active-set counters are also absent; branch
 changes were recomputed from checkpoints. The evidence supports a
 reproducible successful local tilt-continuation path from the accepted
 `+0.25 mrad` root, but does not establish a general intermediate branch.
-One bounded follow-up is a single `+0.25 mrad`, 769x577 solve seeded by the
-accepted `+0.25 mrad`, 769x513 state transferred across `Ny` only. Require a
-memory preflight and retain existing solver limits and all acceptance gates;
-do not use the interrupted checkpoint 014 or evaluate an outer moment until
-the inner root passes.
+
+The same-tilt `+0.25 mrad`, 769x513 to 769x577 seed transfer is now
+independently audited. It preserves force to roundoff and has a
+`2.12e-21 m` independent elasticity/film reconstruction error. Its initial
+scaled mass residual L2 is `0.14751`, much lower than the `2.7186` value for
+the prior reverse-seeded 769x577 checkpoint, but its scaled JFO residual L2
+is `1.954e-4` rather than near zero; the seed fails the root acceptance audit.
+The conditional solve was not launched: 29.71 GiB available RAM minus the
+observed 26.6 GiB peak leaves 3.11 GiB, below the 4.6 GiB headroom at the
+earlier resource stop, and SuperLU factor memory is unmeasured. The
+intermediate root remains unqualified; the seed comparison alone cannot show
+whether same-tilt axial transfer resolves convergence. Exact checkpoint
+paths, hashes, transfer settings, audit values and resource decision are
+recorded in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
 ### Contact-level finite-roller force-and-moment closure
 

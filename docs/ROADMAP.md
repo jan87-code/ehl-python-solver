@@ -317,10 +317,24 @@ prescribed +0.25 mrad from the +0.50 endpoint). This establishes a useful
 local initialization path, not intermediate-branch robustness. Exact parent
 path/hash and execution commit are absent from old stage reports, and
 active-set changes were reconstructed from checkpoints rather than logged.
-One bounded next test is a single +0.25 mrad 769x577 prescribed-tilt solve
-seeded from the accepted +0.25 mrad 769x513 root, with a memory preflight
-and all existing solver limits and acceptance gates unchanged. Detailed
-history and provenance gaps are in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
+**Same-tilt axial transfer tested; nonlinear solve deferred:** the accepted
++0.25 mrad 769x513 state was transferred to 769x577 with the existing
+`transfer_finite_roller_seed` helper, preserving `Nx`, physical inputs and
+tilt. The parent `accepted_state.npz` equals its final checkpoint 005; the
+parent and transferred-state array hashes, execution commit
+`32514ab90336d1cebd13c25d4d9965d382b4454c`, and full CPU audit are recorded
+in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md). The transferred seed passes
+field feasibility, force closure and independent film/elasticity consistency,
+and improves initial mass residual L2 from `2.7186` to `0.14751` versus the
+previous reverse-seeded checkpoint. Its JFO residual is nevertheless
+nonzero (`1.954e-4` L2), and the independent final-root audit rejects it.
+At 29.71 GiB available, the prior 26.6 GiB peak implies only 3.11 GiB
+headroom, below the earlier stopped run's 4.6 GiB; SuperLU factor memory is
+still unmeasured. Do not launch the bounded solve until a safer,
+SuperLU-aware resource preflight is available. The +0.25 mrad, 769x577 root
+is unqualified, and no moment-control evaluation is authorized by this seed
+audit.
 
 **Completed next milestone:** simultaneous force-and-contact-moment closure
 at 769x577, using the existing donor/JFO model and hybrid CUDA/CPU backend.

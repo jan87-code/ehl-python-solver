@@ -470,13 +470,16 @@ independently audited. It preserves force to roundoff and has a
 scaled mass residual L2 is `0.14751`, much lower than the `2.7186` value for
 the prior reverse-seeded 769x577 checkpoint, but its scaled JFO residual L2
 is `1.954e-4` rather than near zero; the seed fails the root acceptance audit.
-The conditional solve was not launched: 29.71 GiB available RAM minus the
-observed 26.6 GiB peak leaves 3.11 GiB, below the 4.6 GiB headroom at the
-earlier resource stop, and SuperLU factor memory is unmeasured. The
-intermediate root remains unqualified; the seed comparison alone cannot show
-whether same-tilt axial transfer resolves convergence. Exact checkpoint
-paths, hashes, transfer settings, audit values and resource decision are
-recorded in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+The conditional solve was not launched. A bounded 257x193 representative
+factorization measured 89.7 MB of L+U storage and 0.171 GiB sampled
+working-set increase; the full 769x577 factors remain unmeasured. Current
+physical and commit headroom are 28.54 and 27.97 GiB, below the conservative
+42 and 60 GiB planning targets derived from the historical full-process
+peaks, history duplication and factor uncertainty. The intermediate root
+remains unqualified; the seed comparison alone cannot show whether same-tilt
+axial transfer resolves convergence. Exact checkpoint paths, hashes,
+transfer settings, audits and memory accounting are recorded in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
 ### Contact-level finite-roller force-and-moment closure
 

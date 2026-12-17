@@ -379,6 +379,101 @@ same-tilt seed resolves the prior initialization/convergence difficulty is
 unknown. Do not start moment control. Reconsider one unchanged bounded solve
 only after a safer memory margin and SuperLU-aware preflight are available.
 
+#### Bounded SuperLU and host-memory characterization (2026-12-17)
+
+The saved finite-roller outputs contain checkpoints, reports and heartbeats,
+but no serialized sparse preconditioner matrix or SuperLU factors for the
+769x577 target. The transferred `+0.25 mrad` seed above was reused to build
+one representative production-shaped local preconditioner at
+`(ny,nx)=(193,257)`, exactly one-third the target grid dimensions. This
+required no nonlinear correction. The target-grid outer probe and first
+linearization were also constructed without assembling a target-grid matrix
+or factor.
+
+The full-grid outer probe plus first `LimitedLoadLinearization` exposes
+`182,932,083` bytes (`0.1704 GiB`) of unique NumPy base-buffer payload:
+113,327,920 float64 bytes, 64,736,000 complex128 bytes, 1,323,075 boolean
+bytes and 3,545,088 int64 bytes. This counts reachable array buffers, not
+Python/native allocator overhead or GPU memory. The process after this setup
+used `0.267 GiB` working set and `1.187 GiB` private memory. It had not built
+the sparse Jacobian or performed a factorization.
+
+The bounded factor used the existing float64 local frozen-film matrix,
+donor transport (`transport_fraction=0`), saved same-tilt seed and its
+discrete JFO active mask. Its field block was `97,410 x 97,410`, with
+388,557 input nonzeros and 5,052,328 bytes of CSC storage. SuperLU completed
+in `0.552 s`; `L` had 2,943,179 nonzeros and 35,707,792 bytes, while `U`
+had 4,467,796 nonzeros and 54,003,196 bytes. Total `L+U` storage was
+89,710,988 bytes (`85.55 MiB`), with 779,280 permutation-array bytes. A
+known-vector solve gave true relative residual `4.71e-12`.
+
+During factorization and L/U extraction, sampled working set rose from
+`0.141` to `0.312 GiB` (a `0.171 GiB` phase increase); current private memory
+rose from `1.059` to `1.450 GiB`. The OS working-set high-water mark remained
+`0.377 GiB`, already reached during earlier model setup; peak private usage
+increased by `0.153 GiB`. Available physical memory changed from `28.42` to
+`28.27 GiB`. This was a resource-safe coarse factorization, not a 769x577
+factorization. The saved probe report is
+[`../results/finite_roller_superlu_probe_257x193_20261217_1200/factor_memory_report.json`](../results/finite_roller_superlu_probe_257x193_20261217_1200/factor_memory_report.json).
+
+For comparison only, the repository's existing `VALIDATION_REPORT.md`
+records 643.2 MB of L/U storage for a 522,242-row matrix in a different
+property-load system. That helped screen the coarse factor run but is not
+same-operator data. Scaling the measured finite-roller factor by the
+two-dimensional sparse-fill model `N^1.5` from 97,410 to 882,050 field rows
+estimates `2.28 GiB` for target `L+U`; scaling the measured factor-phase RSS
+increment the same way estimates `4.67 GiB`. The target input matrix would
+be about 46 MB under linear grid-area scaling. These are one-point
+extrapolations; active-set pattern, pivoting, sparse fill, allocator behavior
+and transient SuperLU allocations can change them materially. In particular,
+the extrapolated factor-phase increase does not explain the much larger
+historical full-process peak of `26.6 GiB RSS / 49.7 GiB private`; that
+observed end-to-end high-water remains the stronger planning evidence.
+
+At the target grid, restart-60 GMRES has a `(882051,61)` float64 basis
+payload of `430,440,888` bytes (`410.5 MiB`); the existing workspace
+admission estimate is `917,452,112` bytes (`874.95 MiB`). These limits and
+the restart were not changed. The 71 saved linear models retained an
+estimated `1.03 GB` (`0.962 GiB`) in full guide, active-mask and direction
+arrays. At the existing limit of 30 corrections and up to 8 recovery models
+per correction, the corresponding payload could reach `3.25 GiB` if every
+model retained a solved direction. `LimitedNewtonError` deep-copies the
+history, so a maximum-history failure could transiently duplicate another
+`3.25 GiB`. These are explicit array payloads; Krylov history metadata,
+temporary residual/JVP arrays and native allocator overhead are additional.
+
+Safe memory-reduction candidates, not applied in this milestone:
+
+* Preserve scalar convergence and rejection diagnostics but store summaries
+  (shape, norm, active-cell counts) rather than full `guide`, `active_full`
+  and solved `direction` arrays in every history entry. The run serializer
+  already summarizes these arrays; confirm exception/API and saved-state
+  diagnostic requirements before changing in-memory history behavior.
+* Avoid the duplicate sparse-matrix copies from caching `_matrix` and
+  returning `_matrix.copy()` in `LimitedLoadLinearization.frozen_matrix`,
+  then slicing/converting another CSC field block in the hybrid preconditioner.
+  Any ownership/read-only change needs tests proving callers cannot mutate a
+  cached Jacobian or alter the preconditioner.
+* Keep GMRES restart 60 unchanged: no saved-state convergence comparison
+  supports reducing it.
+
+Current Windows preflight after the bounded measurement showed `28.54 GiB`
+available physical RAM and `27.97 GiB` available commit headroom. The prior
+full process peaked at `26.6 GiB RSS` and `49.7 GiB private`, already with
+only `4.6 GiB` physical RAM free at its stop. A conservative planning floor
+for a future full solve is `42 GiB` free physical RAM and `60 GiB` free
+commit headroom: this starts from the measured full-process peaks, allows
+for the maximum-history growth/deep copy, includes the coarse-grid
+factor-phase extrapolation as an additional uncertainty allowance, and
+retains at least the previous 4.6 GiB physical reserve. The factor and
+history allowances may overlap, so this is deliberately conservative, not a
+measured requirement or a guarantee. The planning arithmetic is
+`26.6 + (2*3.25 - 0.962) + 4.67 + 4.6 = 41.4 GiB` physical, rounded to 42,
+and `49.7 + (2*3.25 - 0.962) + 4.67 = 59.9 GiB` commit, rounded to 60.
+Current headroom is well below both limits. Do not start the +0.25 mrad
+nonlinear solve on this system state; do not alter equations, GMRES restart,
+tolerances or acceptance gates.
+
 ### Finite-roller contact-moment control
 
 The bounded moment-controlled extension keeps the existing gap

@@ -329,12 +329,15 @@ field feasibility, force closure and independent film/elasticity consistency,
 and improves initial mass residual L2 from `2.7186` to `0.14751` versus the
 previous reverse-seeded checkpoint. Its JFO residual is nevertheless
 nonzero (`1.954e-4` L2), and the independent final-root audit rejects it.
-At 29.71 GiB available, the prior 26.6 GiB peak implies only 3.11 GiB
-headroom, below the earlier stopped run's 4.6 GiB; SuperLU factor memory is
-still unmeasured. Do not launch the bounded solve until a safer,
-SuperLU-aware resource preflight is available. The +0.25 mrad, 769x577 root
-is unqualified, and no moment-control evaluation is authorized by this seed
-audit.
+One bounded SuperLU probe at 257x193 used the saved transfer seed and measured
+7.41M `L+U` nonzeros / 89.7 MB storage, with 0.171 GiB sampled working-set
+growth during factorization. The 769x577 factors remain unmeasured; the
+coarse `N^1.5` extrapolation is uncertain. Current physical/commit headroom
+is below the conservative 42 GiB / 60 GiB planning targets, based on the
+historical 26.6 GiB RSS / 49.7 GiB private peak, worst-case retained-history
+copies and the factor-phase allowance. Do not launch the bounded solve yet.
+The +0.25 mrad, 769x577 root remains unqualified, and no moment-control
+evaluation is authorized.
 
 **Completed next milestone:** simultaneous force-and-contact-moment closure
 at 769x577, using the existing donor/JFO model and hybrid CUDA/CPU backend.

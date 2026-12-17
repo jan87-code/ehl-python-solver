@@ -509,6 +509,14 @@ same-grid parent-transfer provenance path works; it does not establish
 physical validation, continuous moment equilibrium or large-grid robustness.
 See [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
+The stationary prescribed-tilt runner now records a pre-solve grid/domain
+and resource preflight. Its Hertz dimensions, crown sampling and geometric
+boundary margins do not predict the pressure-support or cavitation
+boundaries; its correlation-based screening is not a solved film or a grid
+convergence test. The memory extrapolation is not a peak-memory guarantee.
+Only existing workspace guards block; other findings remain advisory.
+Definitions and tested cases are in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
 ### Contact-level finite-roller force-and-moment closure
 
 The bounded extension adds axial tilt `alpha` beside `h0` in the nonlinear

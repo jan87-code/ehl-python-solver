@@ -474,6 +474,78 @@ Current headroom is well below both limits. Do not start the +0.25 mrad
 nonlinear solve on this system state; do not alter equations, GMRES restart,
 tolerances or acceptance gates.
 
+### Stationary finite-roller pre-solve preflight (2026-12-17)
+
+The prescribed-tilt runner now writes `<case>_preflight.json`, includes the
+same diagnostics in its case report, and prints warnings before constructing
+the probe or starting a solve. A preflight can also be run alone:
+
+```powershell
+python -m ehl_solver.finite_roller_preflight
+python -m ehl_solver.finite_roller_preflight --case-json path\to\case.json
+```
+
+The optional JSON is an object of `FiniteRollerEHLCase` constructor inputs;
+omitted inputs use the normal case defaults. Output includes the resolved
+configuration, SI geometry, `(ny,nx)` grid, resource estimates and named
+`pass`, `warning` or `blocker` findings with reasons. The case constructor's
+existing physical-node budget, valid-geometry and minimum x-domain checks
+still apply before preflight. Preflight blocks only when the existing FFT or
+device-GMRES configured workspace admission formula exceeds the selected
+budget. The separate dynamic CUDA free-memory guards remain active during
+solver setup and are **not** pre-checked here.
+
+The nominal dimensions are the case's existing elliptical-Hertz axes using
+the equivalent parabolic axial radius. Inlet/outlet margins are x-domain
+half-width minus the Hertz x semi-axis; each axial margin is roller
+half-length minus the Hertz y semi-axis, reported in metres and cells.
+These symmetric geometric distances are not pressure, cavitation or
+converged EHL boundary locations, especially under tilt. The grid report
+includes `dx`, `dy`, cells across nominal Hertz diameters and each end blend,
+and sampled crown and crown-plus-tilt height changes. The latter are compared
+with the existing central-film correlation, **not** a solved film.
+Eight cells per nominal diameter, four per blend and a maximum combined
+height step of 25% of that film reference are screening heuristics, not
+validated convergence thresholds or acceptance gates.
+
+Physical RAM is a live OS snapshot; unavailable telemetry is an explicit
+warning. The FFT and GMRES workspace numbers reuse the actual admission
+formulas; GMRES basis payload is separate. SuperLU `L+U` is an `N^1.5`
+extrapolation from the measured 257x193, 97,410-field-row, 89,710,988-byte
+factor: changing aspect ratio, active set, fill, pivoting, allocator, other
+arrays and transient work can invalidate it. It is not peak RAM. For the
+specific default-physics +0.25 mrad 769x577, restart-60 configuration, the
+existing `42 GiB` free-RAM and `60 GiB` free-commit planning floors are
+shown. Commit headroom, current GPU free memory and total solve peak are not
+measured by this preflight; even a larger RAM snapshot does not make that run
+safe. Warnings are advisory and do not alter solver equations, restart,
+iterations or final gates.
+
+The numerical-envelope check is deliberately a **selected exact-case list**,
+not an interpolated range: default physical inputs and default x-domain at
+65x129 for zero and +0.25 mrad; 769x513 for zero, +0.25 and +0.5 mrad;
+and 769x577 for zero and +0.5 mrad. Matching a documented root is not a
+promise of convergence from a new seed, spike resolution, or physical
+validation. Other cases receive a warning even if additional accepted
+historical cases exist.
+
+The two saved, accepted 65x129 parent/child configurations were read without
+rerunning or modifying either root. Both produce the expected geometric,
+sampling and selected-envelope passes, with a host-memory warning. Nominal
+Hertz x/y semi-axes are `133.767/446.348 um`; `dx/dy` are
+`12.5407/7.8125 um`; symmetric nominal x/axial margins are
+`267.534/53.652 um`. The positive-tilt maximum crown-plus-tilt step is
+`76.889 nm`, or `0.1456` of the `528.046 nm` film correlation.
+These values do not predict the actual tilted support. The deferred
++0.25 mrad 769x577 case produces workspace estimates of `517,440,000`
+FFT and `917,452,112` GMRES bytes, and warnings for its unqualified root
+and insufficient RAM planning margin. A live snapshot was about `29.07 GiB`
+available; no full solve or factorization was launched. Synthetic tests
+exercise coarse sampling, negative nominal axial margin, unavailable RAM,
+the existing hard workspace guard and the runner's advisory behavior. This
+qualifies preflight calculations and classifications for these tested
+configurations only.
+
 ### Reproducible finite-roller execution and qualification reporting (2026-12-17)
 
 The existing prescribed-tilt runner already serialized the finite-roller

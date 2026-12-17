@@ -7,6 +7,12 @@ from ehl_solver.backend import Backend, as_float64, make_backend
 from ehl_solver.convolution import fft_convolve_same
 
 
+def fft_workspace_estimate(grid_shape):
+    """Return padded FFT shape and the operator's guarded workspace estimate."""
+    fft_shape = tuple(next_fast_len(3 * n - 2) for n in grid_shape)
+    return fft_shape, 128 * math.prod(fft_shape)
+
+
 class ElasticityOperator:
     """Reusable float64 linear DC-FFT operator: pressure [Pa] -> gap increase [m].
 
@@ -35,9 +41,8 @@ class ElasticityOperator:
         if not isinstance(memory_limit_bytes, int) or memory_limit_bytes <= 0:
             raise ValueError("memory_limit_bytes must be a positive integer")
         self.shape = tuple(grid_shape)
-        self.fft_shape = tuple(next_fast_len(3 * n - 2) for n in self.shape)
+        self.fft_shape, self.estimated_workspace_bytes = fft_workspace_estimate(self.shape)
         # Real buffers, complex spectra, input/output and kernel construction.
-        self.estimated_workspace_bytes = 128 * math.prod(self.fft_shape)
         budget = memory_limit_bytes
         if self.backend.name == "torch" and self.backend.device == "cuda":
             free, _ = self.backend.xp.cuda.mem_get_info()

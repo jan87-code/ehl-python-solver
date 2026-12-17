@@ -439,6 +439,31 @@ Validation: the full suite passed `1099` tests with one skip; the focused
 post-edit suite passed `22`. Full Ruff reported one pre-existing E501 in
 the untracked local `.kilo` directory; Ruff excluding that directory passed.
 
+#### Bounded stationary finite-roller preflight (2026-12-17)
+
+Before prescribed-tilt solver allocation, the runner now records and prints
+geometry/grid, nominal boundary, resource and numerical-envelope findings.
+It reuses the Hertz/profile calculations and existing FFT/GMRES guards;
+host free RAM is sampled using the shared OS helper. Only a configured
+workspace guard violation blocks. The selected exact-case envelope, simple
+8/4-cell and 25%-of-film-correlation screening rules and single-point
+SuperLU extrapolation are not general convergence or memory guarantees.
+The live preflight does not measure free commit or CUDA memory. It does not
+weaken the existing 42 GiB physical/60 GiB commit planning floor for the
+deferred 769x577, +0.25 mrad solve.
+
+The saved accepted 65x129 symmetric and +0.25 mrad configurations passed
+nominal-geometry, sampling and selected-case checks with a host-memory
+warning; their saved roots were not rerun. The deferred grid reports the
+correct existing workspace estimates but warns about both memory and the
+unqualified root. Coarse synthetic cases exercise advisory geometry and
+gradient warnings; tests exercise the hard guard and runner behavior.
+Preflight is qualified only for the tested diagnostics/configurations and
+does not establish physical validation. Details and command syntax:
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+The full suite passed `1107` tests with one skip; Ruff excluding the
+pre-existing untracked `.kilo` E501 passed.
+
 **Completed next milestone:** simultaneous force-and-contact-moment closure
 at 769x577, using the existing donor/JFO model and hybrid CUDA/CPU backend.
 The zero target and the positive/negative moments from the prescribed

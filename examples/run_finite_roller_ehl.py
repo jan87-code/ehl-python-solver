@@ -21,6 +21,7 @@ from ehl_solver.finite_roller_ehl import (
     transfer_finite_roller_seed,
     verify_finite_roller_cuda_parity,
 )
+from ehl_solver.finite_roller_preflight import finite_roller_preflight
 from ehl_solver.finite_roller_reporting import (
     capture_execution_context,
     finite_roller_transfer_settings,
@@ -465,6 +466,16 @@ def solve_case(
     state_observer, heartbeat_observer, checkpoint_timing = write_history_and_heartbeat(
         directory, stem, provenance
     )
+    preflight = finite_roller_preflight(case)
+    (directory / f"{stem}_preflight.json").write_text(
+        json.dumps(preflight, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+    )
+    for finding in preflight["findings"]:
+        if finding["status"] != "pass":
+            print(
+                f"Preflight {finding['status']}: {finding['name']}: {finding['reason']}",
+                flush=True,
+            )
     report = {
         "case": json_value(case.physical_signature()),
         "case_configuration": _case_configuration(case),
@@ -478,6 +489,7 @@ def solve_case(
         "transport_fraction": 0.0,
         "seed": "pending",
         "provenance": provenance,
+        "preflight": preflight,
         "solver_configuration": {
             "correction_solver": "hybrid CUDA float64 JFO with CPU SuperLU",
             "maximum_iterations": 30,
@@ -493,6 +505,8 @@ def solve_case(
     seed_transfer_wall_seconds = 0.0
     started = time.perf_counter()
     try:
+        if preflight["status"] == "blocker":
+            raise MemoryError("Existing workspace guard rejected the preflight")
         probe = LimitedLoadProbe(case, transport_fraction=0.0)
         system = probe.system
         seed_transfer_started = time.perf_counter()
@@ -565,7 +579,7 @@ def solve_case(
         )
         _write_case_engineering_summary(directory, stem, report, artifact)
         return None, report
-    except (ValueError, RuntimeError, FloatingPointError, OverflowError) as exc:
+    except (ValueError, RuntimeError, MemoryError, FloatingPointError, OverflowError) as exc:
         report.update(
             status="setup_or_hybrid_failure",
             failure_reason=f"{type(exc).__name__}: {exc}",

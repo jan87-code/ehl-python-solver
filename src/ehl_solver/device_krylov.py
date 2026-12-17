@@ -25,6 +25,12 @@ class DeviceGMRESResult:
     stagnation_restarts: int = 0
 
 
+def gmres_workspace_estimate(n, restart, max_iterations):
+    """Return the existing float64 device-GMRES admission estimate in bytes."""
+    m = min(n, restart, max_iterations)
+    return 16 * n * (m + 5) + 32 * (m + 1)**2
+
+
 def device_gmres(
     matvec, rhs, *, preconditioner=None, initial=None, rtol=1e-8, atol=0.,
     restart=40, max_iterations=400, memory_limit_bytes=2**30,
@@ -54,7 +60,7 @@ def device_gmres(
         raise ValueError("progress_callback must be callable")
     n = rhs.numel()
     m = min(n, restart, max_iterations)
-    estimate = 16 * n * (m + 5) + 32 * (m + 1)**2
+    estimate = gmres_workspace_estimate(n, restart, max_iterations)
     budget = memory_limit_bytes
     if rhs.is_cuda:
         budget = min(budget, torch.cuda.mem_get_info(rhs.device)[0] // 2)

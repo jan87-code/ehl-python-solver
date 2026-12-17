@@ -305,6 +305,23 @@ claimed. Full reports and fields are in the ignored
 [`../results/finite_roller_ehl_axial_20261120_184013/`](../results/finite_roller_ehl_axial_20261120_184013/)
 output.
 
+**Provenance audit:** the accepted +0.5 mrad root was reached on 769x513
+from the accepted +0.25 mrad root through five audited +0.05 mrad tilt steps,
+then transferred to 769x577 for axial refinement. Saved checkpoint-000
+states are reproduced exactly by the repository's seed-transfer helper,
+including the failed direct +0.25-to-+0.50 mrad jump and the interrupted
+reverse-seeded +0.25 mrad attempt. The successful path used sequential
+accepted roots; failed intermediate attempts used different, now-identified
+seeds (moment target solves from the zero-moment root or endpoint blend;
+prescribed +0.25 mrad from the +0.50 endpoint). This establishes a useful
+local initialization path, not intermediate-branch robustness. Exact parent
+path/hash and execution commit are absent from old stage reports, and
+active-set changes were reconstructed from checkpoints rather than logged.
+One bounded next test is a single +0.25 mrad 769x577 prescribed-tilt solve
+seeded from the accepted +0.25 mrad 769x513 root, with a memory preflight
+and all existing solver limits and acceptance gates unchanged. Detailed
+history and provenance gaps are in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
 **Completed next milestone:** simultaneous force-and-contact-moment closure
 at 769x577, using the existing donor/JFO model and hybrid CUDA/CPU backend.
 The zero target and the positive/negative moments from the prescribed

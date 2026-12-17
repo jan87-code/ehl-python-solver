@@ -213,6 +213,113 @@ below. A finite-body/FE compliance comparison remains necessary before making
 stronger physical claims. Detailed convergence data and acceptance limits are in
 [`PHYSICS.md`](PHYSICS.md) and [`ROADMAP.md`](ROADMAP.md).
 
+### Provenance of the accepted +0.5 mrad prescribed-tilt root
+
+The accepted 769x577 state in
+`results/finite_roller_ehl_axial_20261120_184013/D_plus_000500urad_769x577/`
+has a traceable continuation from an accepted `+0.25 mrad` root. At
+193x513, the `+0.25 mrad` root was initialized from the accepted symmetric
+193x513 state; comparing the saved checkpoint 000 with
+`transfer_finite_roller_seed` reproduces it exactly. That `+0.25 mrad` root
+was then refined at fixed tilt through 385x513 and 769x513, each checkpoint
+000 exactly matching a transfer of the preceding accepted grid root.
+
+On the 769x513 grid, a direct jump from `+0.25` to `+0.50 mrad` was attempted
+first. Its checkpoint 000 is exactly the transfer of the accepted
+`+0.25 mrad` state to `+0.50 mrad`. The four accepted step fractions were
+`0.25`, `0.0612`, `0.00333`, and `0.00302`. Total residual L2 fell only
+`2.364` to `1.923`; CPU-reconstructed mass/JFO L2 changed from
+`2.364 / 6.48e-22` to `1.736 / 0.813`, respectively. The mass L-infinity
+residual rose from `0.0795` to a peak `0.1736`; the attempt was not accepted.
+Its heartbeat contains no full case report.
+
+The replacement path kept the 769x513 grid and advanced only prescribed tilt,
+in accepted increments of `+0.05 mrad`: `+0.30`, `+0.35`, `+0.40`, `+0.45`,
+then `+0.50 mrad`. Each stage used the immediately preceding accepted root;
+the five checkpoint-000 arrays are reproduced exactly by applying the
+repository's seed-transfer function to those prior accepted states. The
+transfer preserves the same-grid pressure/content fields (with pressure
+renormalized to the 100 N target) and offsets `h0` for the tilt change.
+Each stage passed its root, independent CPU audit and CUDA/CPU parity gates.
+The stages used 8, 10, 9, 8 and 8 Newton corrections. Initial accepted
+fractions were `0.25` at all five stages, with recoveries; steps generally
+grew to 1 after the early corrections.
+
+The accepted path was not residual-monotone in every block. For the final
+`+0.50 mrad` 769x513 stage, aggregate residual L2 fell from `0.3699` to
+`8.85e-6` at the base of its last recorded correction. Mass-residual
+L-infinity first rose from `0.0104` to `0.0321`, then fell to `2.99e-6`;
+JFO complementarity rose from near zero to `8.67e-5`, then fell below
+`2e-17`. The final independent audit passed. The subsequent 769x513 to
+769x577 refinement kept tilt fixed, changed only `Ny`, and its checkpoint
+000 is exactly reproduced by transferring the accepted 769x513 root. It
+then converged in four full (`alpha=1`) Newton steps and passed the axial
+qualification audits.
+
+The accepted tilt and axial-refinement reports/checkpoints are in
+[`../results/finite_roller_ehl_tilt_cont_20261120_160500/`](../results/finite_roller_ehl_tilt_cont_20261120_160500/)
+and
+[`../results/finite_roller_ehl_axial_20261120_184013/`](../results/finite_roller_ehl_axial_20261120_184013/).
+The direct-jump heartbeat is in
+[`../results/finite_roller_ehl_tilt_20261120_153800/`](../results/finite_roller_ehl_tilt_20261120_153800/);
+the interrupted nested attempt is in
+[`../results/finite_roller_nested_moment_20261216_1515/`](../results/finite_roller_nested_moment_20261216_1515/).
+
+Checkpoint comparisons provide active-set evidence not recorded in the
+reports. Counting switches of the discrete JFO branch `P>=D` and changes in
+the diagnostic support mask `P>0.01*max(P)`, the first accepted correction
+at `+0.30 mrad` changed 118 JFO branches and 1,302 support-mask cells. The
+failed direct jump changed 339 JFO branches and 18,002 support-mask cells
+on its first correction. The interrupted `+0.25 mrad` prescribed-tilt
+attempt on 769x577, initialized by transferring the `+0.50 mrad` endpoint
+downward, changed 358 JFO branches and 34,436 support-mask cells on its
+first correction. These are post-processed checkpoint differences, not
+solver-recorded counters; the 1%-peak support mask is a diagnostic, not a
+Newton active set.
+
+The failed moment-controlled paths are not reproductions of that
+prescribed-tilt continuation. The 1.5625% and 12.5% target attempts both
+start exactly from the accepted zero-moment state while changing the target
+moment and solving for tilt as an unknown. The half-moment blend instead
+starts exactly from the componentwise average of the accepted zero- and
+positive-moment endpoint states. Their equations/unknowns and seed paths
+differ from a sequence of fixed prescribed-tilt inner roots. The interrupted
+`+0.25 mrad` nested attempt also used a different seed: checkpoint 000 is
+exactly the transferred `+0.50 mrad` 769x577 state, not the available
+accepted `+0.25 mrad` 769x513 root. It accepted 14 corrections but remained
+far from mass/JFO gates: mass L2 fell from `2.719` to `1.883`, while JFO L2
+grew from near zero to `0.700` and only reached `0.680` by checkpoint 014.
+Accepted fractions shrank from `0.5/0.125` to `0.0012`–`0.0036`. It was
+stopped for resource headroom; checkpoint 014 is not an accepted root.
+
+The 1.5625%-target moment-controlled path changes 25 JFO branches and five
+support-mask cells on its first correction, then changes zero or one JFO
+branch on most later corrections while local mass residual grows. The
+half-moment blend changes 5, 23, 21 and 20 JFO branches over its four
+corrections. Thus branch-switch count is useful context but does not by itself
+separate accepted from failed paths.
+
+Some provenance is still missing. Per-stage reports use the generic seed
+label “interpolated accepted lower-grid or zero-tilt state” and do not store
+the parent path, state digest or source-code commit. The earliest saved
+193x513 symmetric report uses the same generic label, so its earlier seed
+cannot be identified from these artifacts. The failed direct-jump run has a
+heartbeat and checkpoints but no case report. Accepted-step fractions and
+residual history are recorded; trial-by-trial rejection reasons and active
+set counters are not. Exact checkpoint reproduction with the current
+transfer helper establishes the saved array lineage, but cannot prove which
+repository revision produced the original process.
+
+One bounded experiment to test this path at an intermediate angle is a
+single prescribed `+0.25 mrad`, 769x577 solve seeded by transferring the
+accepted `+0.25 mrad`, 769x513 root. This isolates same-tilt axial-grid
+transfer and the nearest accepted seed from the prior interrupted attempt's
+`+0.50`-to-`+0.25 mrad` jump. Keep the existing iteration/Krylov limits and
+acceptance gates; require a resource preflight because the earlier
+769x577 attempt approached the system memory limit. Do not use checkpoint
+014 or start an outer moment solve unless this inner root passes every
+independent audit.
+
 ### Finite-roller contact-moment control
 
 The bounded moment-controlled extension keeps the existing gap

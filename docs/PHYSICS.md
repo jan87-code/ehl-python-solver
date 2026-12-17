@@ -433,6 +433,42 @@ subsequent contact-level force-and-moment milestone, documented below.
 Finite-body/FE compliance remains a separate future comparison before
 stronger physical claims.
 
+#### Provenance audit of the accepted +0.5 mrad tilt (2026-12-17)
+
+Saved checkpoint 000 arrays reproduce exactly under the existing seed-transfer
+helper for the accepted `+0.25` to `+0.30` through `+0.50 mrad` sequence,
+each stage's immediately preceding accepted root, and the final 769x513 to
+769x577 axial refinement. The successful 769x513 path changed tilt in five
+accepted `+0.05 mrad` increments; it did not continue load, fluid properties,
+geometry, transport model or nonlinear tolerances. The positive 193x513
+`+0.25 mrad` root traces to the accepted symmetric root, and same-tilt grid
+transfers then led through 385x513 and 769x513.
+
+The failed direct `+0.25` to `+0.50 mrad` jump used the same `+0.25` accepted
+seed but accepted fractions collapsed from `0.25` to `0.0030` in four
+corrections; mass L2 fell while JFO L2 rose to `0.813`. In the successful
+incremental path, early mass and complementarity residuals also rose before
+later corrections reduced them and every stage passed independent audits.
+Post-processed checkpoint masks show fewer first-correction JFO/support
+changes for the `+0.30 mrad` stage than for the direct jump. The interrupted
+`+0.25 mrad`/769x577 attempt instead started from the transferred `+0.50`
+endpoint, with a large initial branch transition and shrinking later steps.
+The failed moment-controlled trials use a different unknown/target
+formulation and start from either the accepted zero-moment root or an endpoint
+blend; they are not fixed-tilt continuation stages.
+
+The saved reports do not identify each parent state by path/hash or record
+the original source commit, so the exact pre-193x513 seed and execution
+revision remain unknown. Reported active-set counters are also absent; branch
+changes were recomputed from checkpoints. The evidence supports a
+reproducible successful local tilt-continuation path from the accepted
+`+0.25 mrad` root, but does not establish a general intermediate branch.
+One bounded follow-up is a single `+0.25 mrad`, 769x577 solve seeded by the
+accepted `+0.25 mrad`, 769x513 state transferred across `Ny` only. Require a
+memory preflight and retain existing solver limits and all acceptance gates;
+do not use the interrupted checkpoint 014 or evaluate an outer moment until
+the inner root passes.
+
 ### Contact-level finite-roller force-and-moment closure
 
 The bounded extension adds axial tilt `alpha` beside `h0` in the nonlinear

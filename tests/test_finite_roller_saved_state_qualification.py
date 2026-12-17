@@ -104,6 +104,34 @@ def test_report_cannot_omit_provenance_embedded_in_accepted_state(tmp_path):
         qualify_saved_state(report_path, state_path)
 
 
+def test_alternate_accepted_archive_must_match_report_hash(tmp_path):
+    case = FiniteRollerEHLCase(nx=17, ny=33, maximum_physical_nodes=20000)
+    state = finite_roller_hertz_seed(case)
+    original = tmp_path / "accepted_state.npz"
+    artifact = save_state_artifact(
+        original, state, role="accepted_root", provenance=None
+    )
+    report_path = tmp_path / "case_report.json"
+    report_path.write_text(
+        json.dumps(
+            {"status": "accepted_audited_root", "state_artifact": artifact}
+        ),
+        encoding="utf-8",
+    )
+    modified = tmp_path / "modified_state.npz"
+    modified.write_bytes(original.read_bytes() + b"modified")
+
+    with pytest.raises(ValueError, match="archive_sha256 does not match"):
+        qualify_saved_state(report_path, modified)
+
+    report_path.write_text(
+        json.dumps({"status": "accepted_audited_root", "provenance": {}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="missing its report state artifact"):
+        qualify_saved_state(report_path, original)
+
+
 def test_continuation_reaudit_verifies_parent_hashes_and_lineage(tmp_path):
     parent_dir = tmp_path / "parent"
     child_dir = tmp_path / "child"
@@ -244,6 +272,25 @@ def test_continuation_reaudit_verifies_parent_hashes_and_lineage(tmp_path):
 
     summary = qualify_saved_state(child_report_path, child_state_path)
     assert summary["qualification"]["provenance_valid"] is True
+
+    parent_hash = child_provenance["seed"]["parent"].pop("state_archive_sha256")
+    child_report["state_artifact"] = save_state_artifact(
+        child_state_path,
+        child_state,
+        role="unaccepted_final_state",
+        provenance=child_provenance,
+    )
+    child_report_path.write_text(json.dumps(child_report), encoding="utf-8")
+    with pytest.raises(ValueError, match="parent state_archive_sha256 is missing"):
+        qualify_saved_state(child_report_path, child_state_path)
+    child_provenance["seed"]["parent"]["state_archive_sha256"] = parent_hash
+    child_report["state_artifact"] = save_state_artifact(
+        child_state_path,
+        child_state,
+        role="unaccepted_final_state",
+        provenance=child_provenance,
+    )
+    child_report_path.write_text(json.dumps(child_report), encoding="utf-8")
 
     parent_report_path.write_text(
         parent_report_path.read_text(encoding="utf-8") + " ",

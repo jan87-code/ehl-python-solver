@@ -134,6 +134,11 @@ def test_transferred_seed_requires_verified_parent_and_lineage():
     ]
     assert provenance_validation_errors(provenance) == []
 
+    parent_hash = provenance["seed"]["parent"].pop("state_archive_sha256")
+    assert "parent state_archive_sha256 is missing or invalid" in (
+        provenance_validation_errors(provenance)
+    )
+    provenance["seed"]["parent"]["state_archive_sha256"] = parent_hash
     provenance["continuation_lineage"][0]["report_sha256"] = "f" * 64
     assert "continuation lineage does not end at the declared parent" in (
         provenance_validation_errors(provenance)

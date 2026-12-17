@@ -371,6 +371,45 @@ provenance remains unqualified until a root is generated from a clean
 committed revision. Keep the +0.25 mrad 769x577 solve and intermediate
 moment control deferred until the documented resource gate is met.
 
+#### Clean-worktree end-to-end qualification (2026-12-17)
+
+The smallest previously accepted starter, symmetric 100 N at 65x129, was
+executed once from a clean detached worktree at
+`d1735e5073975fa614177219e9181eaf86e5f0ab`, using the existing
+`solve_case` prescribed-tilt runner, CUDA float64 operators and CPU SuperLU.
+It took 10 Newton corrections and 20.88 s complete wall time. The unaccepted
+Hertz seed has no parent or transfer; its canonical array SHA-256 is
+`14bae091335d44ee9aa07528fca639cd29f02c12199bf9b74bea9b2d059ae4af`.
+The accepted root's archive SHA-256 is
+`c248537658fe00d2d56230359e66a35eb3b46da3400045bc7f51820d25d3fcb8`,
+and its canonical array SHA-256 is
+`ad67362dd15e5d1fe7e3af42e2e950cd1a76bb98c000641e20b0f41b31e27a7e`.
+The complete command, configuration, artifact roles and provenance are in
+the saved case report; no earlier results were modified.
+
+The report-only CPU audit independently passes unchanged gates, including
+force relative error `2.22e-16`, local/global mass balance
+`1.56e-14 / 9.61e-16`, complementarity `3.00e-28`, and direct-convolution
+film reconstruction error `9.74e-21 m`. The qualification report records
+`independently_requalified_accepted_root`, clean execution and valid
+provenance. `h_c`, `h_min` and `p_max` match the earlier 65x129 reported
+values. This qualifies the Hertz-seeded prescribed-tilt execution/report
+path, not a parent-transfer continuation execution or physical validation.
+The existing synthetic lineage tests cover parent hashes and missing parent
+hashes; no additional EHL continuation was run.
+
+The tamper check revealed that a modified archive passed when supplied under
+an alternate `--state` path. Qualification now checks an accepted archive
+against the report's hashes regardless of path and requires a report state
+artifact for provenance-bearing accepted roots. The modified archive is
+rejected; the final Newton checkpoint remains explicitly non-root even when
+its independent audit passes. The EHL equations and tolerances are unchanged.
+The full suite passed (1097 passed, 1 skipped). Ruff passed excluding the
+unrelated untracked `.kilo` tree; the full check still reports its existing
+E501 there.
+Evidence and reproducible commands are in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
 **Completed next milestone:** simultaneous force-and-contact-moment closure
 at 769x577, using the existing donor/JFO model and hybrid CUDA/CPU backend.
 The zero target and the positive/negative moments from the prescribed

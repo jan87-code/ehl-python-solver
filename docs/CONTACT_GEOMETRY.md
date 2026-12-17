@@ -536,6 +536,55 @@ accepted case executed from a clean, committed revision. The intermediate
 moment root and the +0.25 mrad 769x577 solve remain deferred by the memory
 gate above.
 
+#### Clean-commit 65x129 execution and independent requalification
+
+The previously accepted 65x129 symmetric starter was run once at execution
+commit `d1735e5073975fa614177219e9181eaf86e5f0ab` from a separate clean
+detached worktree, using the existing prescribed-tilt `solve_case` function
+and Python 3.12.9. The source import resolved inside that worktree; the
+recorded Git status was clean, the tracked-diff hash was the SHA-256 of empty
+bytes, and no untracked paths were recorded. The exact invocation and full
+configuration are embedded in
+[`../results/finite_roller_provenance_e2e_20261217_1421/A_symmetric_65x129/A_symmetric_65x129_report.json`](../results/finite_roller_provenance_e2e_20261217_1421/A_symmetric_65x129/A_symmetric_65x129_report.json).
+It used the existing Hertz initial guess, with no parent state, no seed
+transfer and empty continuation lineage. Seed canonical-array SHA-256 is
+`14bae091335d44ee9aa07528fca639cd29f02c12199bf9b74bea9b2d059ae4af`.
+Checkpoint 000 is tagged `intermediate_newton_checkpoint`; the final
+`accepted_root` state has archive SHA-256
+`c248537658fe00d2d56230359e66a35eb3b46da3400045bc7f51820d25d3fcb8`
+and canonical-array SHA-256
+`ad67362dd15e5d1fe7e3af42e2e950cd1a76bb98c000641e20b0f41b31e27a7e`.
+The case report SHA-256 is
+`d971c34246230897679fdead45f7637d415147a71b240e11e785ca98ff7bd888`.
+
+The run used the existing 30-iteration, GMRES restart-60 and 1e-10 requested
+local-mass settings; 10 corrections took 18.54 s solver time and 20.88 s
+complete wall time. It passed solver, independent CPU and CUDA/CPU parity
+gates. The independent re-audit used direct `scipy.signal.convolve2d`,
+returning force `100.00000000000001 N`, relative local/global mass balances
+`1.5645e-14 / 9.6094e-16`, complementarity `2.9963e-28`, minimum film
+`372.59193 nm`, and film reconstruction error `9.7409e-21 m`. The central
+film `506.66958 nm`, minimum film and `p_max=788.87695 MPa` agree with the
+previous saved starter report at displayed precision.
+
+The independently regenerated
+[`qualification report`](../results/finite_roller_provenance_e2e_20261217_1421/A_symmetric_65x129/independent_qualification_hash_checked.json)
+records `independently_requalified_accepted_root`, numerical acceptance,
+valid provenance and a clean execution tree. The report-only command is:
+
+```powershell
+python examples/qualify_finite_roller_saved_state.py --report <case_report.json> --output <qualification.json>
+```
+
+Qualification now rejects a modified accepted archive even when supplied via
+an alternate path, and rejects a provenance-bearing accepted archive if its
+report omits the state artifact. A saved final Newton checkpoint whose CPU
+audit passes still returns `intermediate_checkpoint_not_an_accepted_root`
+and a nonzero CLI status. Missing parent hashes and modified parent reports
+are rejected by focused synthetic-lineage tests. The observed root is
+Hertz-seeded; no clean-commit parent-transfer EHL solve was performed, so
+the latter remains an integration-qualification limitation.
+
 ### Finite-roller contact-moment control
 
 The bounded moment-controlled extension keeps the existing gap

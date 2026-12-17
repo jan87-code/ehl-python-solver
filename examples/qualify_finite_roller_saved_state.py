@@ -160,7 +160,15 @@ def qualify_saved_state(report_path, state_path=None):
         and isinstance(declared_artifact.get("path"), str)
         else None
     )
-    if isinstance(declared_artifact, dict) and declared_path == state_path:
+    if (
+        archive_metadata.get("role") == "accepted_root"
+        and report.get("provenance") is not None
+        and declared_path is None
+    ):
+        raise ValueError("accepted root is missing its report state artifact")
+    if isinstance(declared_artifact, dict) and (
+        declared_path == state_path or archive_metadata.get("role") == "accepted_root"
+    ):
         for key, actual in (
             ("archive_sha256", archive_metadata["archive_sha256"]),
             ("array_sha256", archive_metadata["array_sha256"]),

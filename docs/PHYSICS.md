@@ -492,6 +492,14 @@ No solver physics or numerical acceptance gate changed, and no nonlinear
 solve was run for this reporting work. Details and the regenerated report
 are in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
+The previously verified symmetric 65x129 case has since been solved once
+from a clean committed worktree with its original Hertz seed. Its saved root
+passes the existing solver and independent CPU audits, and its regenerated
+qualification records valid provenance. This qualifies the Hertz-seeded
+execution/report path only; it does not establish physical validation or
+qualify a provenance-complete parent-transfer run. The separate intermediate
+moment and +0.25 mrad 769x577 cases remain deferred.
+
 ### Contact-level finite-roller force-and-moment closure
 
 The bounded extension adds axial tilt `alpha` beside `h0` in the nonlinear

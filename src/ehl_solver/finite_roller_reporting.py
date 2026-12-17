@@ -63,6 +63,53 @@ def capture_execution_context(
     }
 
 
+def finite_roller_transfer_settings(
+    source: dict[str, Any],
+    target: dict[str, Any],
+    *,
+    mirror_seed: bool,
+    implementation_sha256: str,
+) -> dict[str, Any]:
+    same_axes = (
+        (source["nx"], source["ny"]) == (target["nx"], target["ny"])
+        and source["domain_half_width_x_m"] == target["domain_half_width_x_m"]
+    )
+    return {
+        "function": (
+            "mirror_finite_roller_seed" if mirror_seed else "transfer_finite_roller_seed"
+        ),
+        "implementation_sha256": implementation_sha256,
+        "source_grid_ny_nx": [source["ny"], source["nx"]],
+        "target_grid_ny_nx": [target["ny"], target["nx"]],
+        "source_domain_half_width_x_m": source["domain_half_width_x_m"],
+        "target_domain_half_width_x_m": target["domain_half_width_x_m"],
+        "source_tilt_rad": source["axial_tilt_rad"],
+        "target_tilt_rad": target["axial_tilt_rad"],
+        "interpolation": (
+            "none; source and target axes are identical"
+            if same_axes and not mirror_seed
+            else (
+                "reverse y rows"
+                if mirror_seed
+                else "linear RegularGridInterpolator on (y,x)"
+            )
+        ),
+        "extrapolation": False,
+        "boundary_pressure_zeroed": True,
+        "pressure_renormalized_to_target_load": True,
+        "theta_policy": (
+            "reverse y rows"
+            if mirror_seed
+            else "copy on identical axes or linearly interpolate without clipping"
+        ),
+        "offset_policy": (
+            "preserve source h0"
+            if mirror_seed
+            else "source h0 plus half_length*abs(tan(target_tilt)-tan(source_tilt))"
+        ),
+    }
+
+
 def provenance_validation_errors(provenance: Any) -> list[str]:
     if not isinstance(provenance, dict):
         return ["provenance object is missing or is not an object"]

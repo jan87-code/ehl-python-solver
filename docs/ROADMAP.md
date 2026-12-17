@@ -410,6 +410,35 @@ E501 there.
 Evidence and reproducible commands are in
 [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
 
+#### Clean parent-transfer execution qualification (2026-12-17)
+
+The qualified Hertz-seeded 65x129 symmetric root was reused as the parent
+of one previously accepted same-grid `+0.25 mrad` prescribed-tilt case.
+The child ran from clean execution commit
+`1cf2135ff406dd40c12ed27944c19a1f25b52de6` and reached an accepted root in
+seven corrections without changing numerical gates. Independent CPU audit
+passed: force relative error `2.22e-16`, relative local/global mass balance
+`2.49e-13 / 8.61e-16`, complementarity `4.97e-25`, and direct-convolution
+film reconstruction error `9.32e-21 m`. The separately replayed transfer
+exactly matches checkpoint 000. The qualification report records the full
+parent archive, array and report hashes, transfer settings, execution commit
+and replayed seed hash.
+
+Parent-transfer qualification now checks transfer settings against the case
+configurations, requires the audit source to match the recorded transfer
+implementation hash, and replays each saved transfer before comparing the
+seed hash. Focused tests cover tampered parent artifacts, incorrect transfer
+settings and consistently modified seed/checkpoint hashes for same-grid,
+mirror and grid-transfer cases. Replay is CPU-only but has grid-dependent
+resource cost; use the matching source revision and preflight large grids.
+The single small parent-transfer execution/reporting path is qualified, not
+general continuation or physical validation. Do not launch the deferred
+769x577 intermediate-tilt or moment-controlled solves.
+
+Validation: the full suite passed `1099` tests with one skip; the focused
+post-edit suite passed `22`. Full Ruff reported one pre-existing E501 in
+the untracked local `.kilo` directory; Ruff excluding that directory passed.
+
 **Completed next milestone:** simultaneous force-and-contact-moment closure
 at 769x577, using the existing donor/JFO model and hybrid CUDA/CPU backend.
 The zero target and the positive/negative moments from the prescribed

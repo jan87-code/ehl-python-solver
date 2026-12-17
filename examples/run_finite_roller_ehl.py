@@ -23,6 +23,7 @@ from ehl_solver.finite_roller_ehl import (
 )
 from ehl_solver.finite_roller_reporting import (
     capture_execution_context,
+    finite_roller_transfer_settings,
     load_state_artifact,
     make_engineering_summary,
     provenance_validation_errors,
@@ -361,47 +362,17 @@ def _case_provenance(
     else:
         if parent is None:
             raise ValueError("a transferred seed requires a verified accepted parent")
-        same_axes = (
-            (seed_case.nx, seed_case.ny) == (case.nx, case.ny)
-            and seed_case.domain_half_width_x_m == case.domain_half_width_x_m
-        )
         function = (
             "mirror_finite_roller_seed" if mirror_seed else "transfer_finite_roller_seed"
         )
-        transfer = {
-            "function": function,
-            "implementation_sha256": sha256_file(
+        transfer = finite_roller_transfer_settings(
+            _case_configuration(seed_case),
+            _case_configuration(case),
+            mirror_seed=mirror_seed,
+            implementation_sha256=sha256_file(
                 REPOSITORY_ROOT / "src" / "ehl_solver" / "finite_roller_ehl.py"
             ),
-            "source_grid_ny_nx": [seed_case.ny, seed_case.nx],
-            "target_grid_ny_nx": [case.ny, case.nx],
-            "source_domain_half_width_x_m": seed_case.domain_half_width_x_m,
-            "target_domain_half_width_x_m": case.domain_half_width_x_m,
-            "source_tilt_rad": seed_case.axial_tilt_rad,
-            "target_tilt_rad": case.axial_tilt_rad,
-            "interpolation": (
-                "none; source and target axes are identical"
-                if same_axes and not mirror_seed
-                else (
-                    "reverse y rows"
-                    if mirror_seed
-                    else "linear RegularGridInterpolator on (y,x)"
-                )
-            ),
-            "extrapolation": False,
-            "boundary_pressure_zeroed": True,
-            "pressure_renormalized_to_target_load": True,
-            "theta_policy": (
-                "reverse y rows"
-                if mirror_seed
-                else "copy on identical axes or linearly interpolate without clipping"
-            ),
-            "offset_policy": (
-                "preserve source h0"
-                if mirror_seed
-                else "source h0 plus half_length*abs(tan(target_tilt)-tan(source_tilt))"
-            ),
-        }
+        )
         seed = {
             "kind": (
                 "mirrored_accepted_root" if mirror_seed else "accepted_state_transfer"

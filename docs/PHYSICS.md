@@ -500,6 +500,15 @@ execution/report path only; it does not establish physical validation or
 qualify a provenance-complete parent-transfer run. The separate intermediate
 moment and +0.25 mrad 769x577 cases remain deferred.
 
+The accepted 65x129 symmetric root has now also seeded the previously
+verified +0.25 mrad case on the same grid from a clean committed worktree.
+Its child root passes the unchanged numerical and independent CPU audits;
+the parent hashes, full lineage, transfer settings and exactly replayed seed
+are recorded in its qualification report. This demonstrates that one
+same-grid parent-transfer provenance path works; it does not establish
+physical validation, continuous moment equilibrium or large-grid robustness.
+See [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md).
+
 ### Contact-level finite-roller force-and-moment closure
 
 The bounded extension adds axial tilt `alpha` beside `h0` in the nonlinear

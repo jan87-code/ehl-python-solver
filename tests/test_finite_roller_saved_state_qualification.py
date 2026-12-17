@@ -3,12 +3,14 @@ from dataclasses import asdict
 
 import pytest
 
+from ehl_solver import finite_roller_ehl
 from ehl_solver.finite_roller_ehl import (
     FiniteRollerEHLCase,
     finite_roller_hertz_seed,
     transfer_finite_roller_seed,
 )
 from ehl_solver.finite_roller_reporting import (
+    finite_roller_transfer_settings,
     save_state_artifact,
     sha256_file,
     sha256_state,
@@ -132,22 +134,37 @@ def test_alternate_accepted_archive_must_match_report_hash(tmp_path):
         qualify_saved_state(report_path, original)
 
 
-def test_continuation_reaudit_verifies_parent_hashes_and_lineage(tmp_path):
+@pytest.mark.parametrize("transfer_kind", ["tilt", "mirror", "grid"])
+def test_continuation_reaudit_verifies_parent_hashes_and_lineage(
+    tmp_path, transfer_kind
+):
     parent_dir = tmp_path / "parent"
     child_dir = tmp_path / "child"
     parent_dir.mkdir()
     child_dir.mkdir()
     parent_case = FiniteRollerEHLCase(
-        nx=17, ny=33, maximum_physical_nodes=20000
+        nx=17,
+        ny=33,
+        axial_tilt_rad=0.00025 if transfer_kind == "mirror" else 0.0,
+        maximum_physical_nodes=20000,
     )
     child_case = FiniteRollerEHLCase(
         nx=17,
-        ny=33,
-        axial_tilt_rad=0.00025,
+        ny=49 if transfer_kind == "grid" else 33,
+        axial_tilt_rad=(
+            -0.00025 if transfer_kind == "mirror"
+            else 0.00025 if transfer_kind == "tilt"
+            else 0.0
+        ),
         maximum_physical_nodes=20000,
     )
     parent_state = finite_roller_hertz_seed(parent_case)
-    child_state = transfer_finite_roller_seed(parent_case, parent_state, child_case)
+    mirror_seed = transfer_kind == "mirror"
+    transfer_function = (
+        finite_roller_ehl.mirror_finite_roller_seed
+        if mirror_seed else transfer_finite_roller_seed
+    )
+    child_state = transfer_function(parent_case, parent_state, child_case)
     execution = {
         "execution_commit": "a" * 40,
         "working_tree_clean": True,
@@ -221,25 +238,15 @@ def test_continuation_reaudit_verifies_parent_hashes_and_lineage(tmp_path):
         "execution": execution,
         "case_configuration": asdict(child_case),
         "seed": {
-            "kind": "accepted_state_transfer",
-            "function": "transfer_finite_roller_seed",
+            "kind": "mirrored_accepted_root" if mirror_seed else "accepted_state_transfer",
+            "function": transfer_function.__name__,
             "parent": parent_record,
-            "transfer": {
-                "function": "transfer_finite_roller_seed",
-                "implementation_sha256": "f" * 64,
-                "extrapolation": False,
-                "boundary_pressure_zeroed": True,
-                "pressure_renormalized_to_target_load": True,
-                "interpolation": "none; source and target axes are identical",
-                "theta_policy": "copy or linearly interpolate",
-                "offset_policy": "preserve/adjust h0",
-                "source_grid_ny_nx": [parent_case.ny, parent_case.nx],
-                "target_grid_ny_nx": [child_case.ny, child_case.nx],
-                "source_domain_half_width_x_m": parent_case.domain_half_width_x_m,
-                "target_domain_half_width_x_m": child_case.domain_half_width_x_m,
-                "source_tilt_rad": parent_case.axial_tilt_rad,
-                "target_tilt_rad": child_case.axial_tilt_rad,
-            },
+            "transfer": finite_roller_transfer_settings(
+                asdict(parent_case),
+                asdict(child_case),
+                mirror_seed=mirror_seed,
+                implementation_sha256=sha256_file(finite_roller_ehl.__file__),
+            ),
         },
         "continuation_lineage": [parent_lineage_entry],
     }
@@ -272,25 +279,62 @@ def test_continuation_reaudit_verifies_parent_hashes_and_lineage(tmp_path):
 
     summary = qualify_saved_state(child_report_path, child_state_path)
     assert summary["qualification"]["provenance_valid"] is True
+    assert summary["audit_execution"]["verified_parent_transfers"][0][
+        "replayed_seed_sha256"
+    ] == sha256_state(child_state)
+
+    original_parent_bytes = parent_state_path.read_bytes()
+    parent_state_path.write_bytes(original_parent_bytes + b"modified")
+    with pytest.raises(ValueError, match="parent state archive hash does not match"):
+        qualify_saved_state(child_report_path, child_state_path)
+    parent_state_path.write_bytes(original_parent_bytes)
+
+    def write_child_artifacts(seed_state):
+        save_state_artifact(
+            child_checkpoint_path,
+            seed_state,
+            role="intermediate_newton_checkpoint",
+            provenance=child_provenance,
+            checkpoint_iteration=0,
+        )
+        child_report["state_artifact"] = save_state_artifact(
+            child_state_path,
+            child_state,
+            role="unaccepted_final_state",
+            provenance=child_provenance,
+        )
+        child_report_path.write_text(json.dumps(child_report), encoding="utf-8")
+
+    transfer_settings = child_provenance["seed"]["transfer"]
+    original_offset = transfer_settings["offset_policy"]
+    transfer_settings["offset_policy"] = "incorrect offset policy"
+    write_child_artifacts(child_state)
+    with pytest.raises(ValueError, match="transfer settings do not match"):
+        qualify_saved_state(child_report_path, child_state_path)
+    transfer_settings["offset_policy"] = original_offset
+
+    implementation_hash = transfer_settings["implementation_sha256"]
+    transfer_settings["implementation_sha256"] = "0" * 64
+    write_child_artifacts(child_state)
+    with pytest.raises(ValueError, match="implementation differs from audit code"):
+        qualify_saved_state(child_report_path, child_state_path)
+    transfer_settings["implementation_sha256"] = implementation_hash
+
+    altered_seed = child_state.copy()
+    altered_seed[-1] += 1e-8
+    child_provenance["initial_seed_state_sha256"] = sha256_state(altered_seed)
+    write_child_artifacts(altered_seed)
+    with pytest.raises(ValueError, match="transfer does not match the initial seed hash"):
+        qualify_saved_state(child_report_path, child_state_path)
+    child_provenance["initial_seed_state_sha256"] = sha256_state(child_state)
+    write_child_artifacts(child_state)
 
     parent_hash = child_provenance["seed"]["parent"].pop("state_archive_sha256")
-    child_report["state_artifact"] = save_state_artifact(
-        child_state_path,
-        child_state,
-        role="unaccepted_final_state",
-        provenance=child_provenance,
-    )
-    child_report_path.write_text(json.dumps(child_report), encoding="utf-8")
+    write_child_artifacts(child_state)
     with pytest.raises(ValueError, match="parent state_archive_sha256 is missing"):
         qualify_saved_state(child_report_path, child_state_path)
     child_provenance["seed"]["parent"]["state_archive_sha256"] = parent_hash
-    child_report["state_artifact"] = save_state_artifact(
-        child_state_path,
-        child_state,
-        role="unaccepted_final_state",
-        provenance=child_provenance,
-    )
-    child_report_path.write_text(json.dumps(child_report), encoding="utf-8")
+    write_child_artifacts(child_state)
 
     parent_report_path.write_text(
         parent_report_path.read_text(encoding="utf-8") + " ",

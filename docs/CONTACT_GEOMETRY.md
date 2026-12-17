@@ -585,6 +585,62 @@ are rejected by focused synthetic-lineage tests. The observed root is
 Hertz-seeded; no clean-commit parent-transfer EHL solve was performed, so
 the latter remains an integration-qualification limitation.
 
+#### Clean-commit 65x129 parent-transfer qualification (2026-12-17)
+
+The qualified Hertz-seeded 65x129 symmetric root above was reused without
+rerunning or modifying it. One previously accepted child used the same grid
+and 100 N physical inputs, transferring the parent from `alpha=0` to
+`+0.00025 rad`. The child executed from a separate clean worktree at
+`1cf2135ff406dd40c12ed27944c19a1f25b52de6` with the existing hybrid CUDA
+float64/CPU SuperLU prescribed-tilt runner and unchanged solver gates.
+The parent report, compressed archive and canonical-array hashes are
+`d971c34246230897679fdead45f7637d415147a71b240e11e785ca98ff7bd888`,
+`c248537658fe00d2d56230359e66a35eb3b46da3400045bc7f51820d25d3fcb8`,
+and `ad67362dd15e5d1fe7e3af42e2e950cd1a76bb98c000641e20b0f41b31e27a7e`.
+The child's report records those hashes, the parent path and accepted role,
+the complete physical/solver configuration, clean execution and the
+single-link continuation lineage.
+
+The existing `transfer_finite_roller_seed` implementation (source SHA-256
+`0f267c4d7383be2b01bbd8dd5169e71aac4376df787d91aaf4b78c3719749636`)
+used identical `(ny,nx)=(129,65)` axes, no extrapolation, zero boundary
+pressure, target-load pressure normalization and the documented tilt-offset
+adjustment. A separate CPU replay reproduced checkpoint 000 exactly, with
+canonical seed SHA-256
+`7efae3cba3d76cde0b636214fecac4fc442a393909c517092915a695b1568898`.
+The accepted child archive and array hashes are
+`03cf8694a8215b8d05f315bbba7b2230211b6823ae85d312b6622bb7f808e9f3`
+and `62c4bea05f85e7ca187084f9d8632d3b410d68a6e4bfc3ab0ec13e4473ce3339`;
+the child report hash is
+`18c8b85f87d17e6f356682e4293f27383c233a7a5ab5f0edc85afd089d915774`.
+The child took seven Newton corrections, 10.29 s solver time and 11.99 s
+complete time. Independent direct-convolution CPU audit passed: force
+`100.00000000000001 N`, relative local/global mass balance
+`2.4949e-13 / 8.6105e-16`, complementarity `4.9678e-25`, minimum film
+`357.05871 nm`, and film reconstruction error `9.3174e-21 m`. CUDA/CPU
+parity passed. Central film, minimum film and peak pressure match the
+previous saved 65x129 positive-tilt case at displayed precision.
+
+The regenerated
+[`qualification report`](../results/finite_roller_provenance_e2e_20261217_1421/B_plus_parent_transfer_65x129/independent_qualification_transfer_replayed.json)
+contains the full parent-child lineage, passing numerical audit, valid
+provenance and the replayed transfer hash. Qualification now validates
+transfer settings against both recorded case configurations, checks the
+current transfer implementation against its recorded source hash and
+replays each transfer before accepting its seed hash. If the current source
+hash differs, qualification explicitly fails: use a matching source revision
+to reproduce the transfer rather than assuming it is equivalent. Exact
+floating-point replay may also depend on platform and dependency versions.
+Replay uses CPU resources proportional to the saved grids; preflight large cases.
+Focused tests reject changed parent files, incorrect settings and a changed
+seed even when its checkpoint and metadata have been changed consistently;
+tilt, mirror and grid-transfer replay paths are covered.
+
+This qualifies the single 65x129 parent-to-child prescribed-tilt execution
+and reporting path, not physical EHL validation, general continuation or
+larger-grid robustness. The +0.25 mrad 769x577 and intermediate moment
+problems remain deferred under the existing memory gate.
+
 ### Finite-roller contact-moment control
 
 The bounded moment-controlled extension keeps the existing gap

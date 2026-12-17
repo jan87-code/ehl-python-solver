@@ -6,12 +6,15 @@ import argparse
 import json
 from pathlib import Path
 
+from ehl_solver import finite_roller_ehl
 from ehl_solver.finite_roller_ehl import FiniteRollerEHLCase, finite_roller_metrics
 from ehl_solver.finite_roller_reporting import (
+    finite_roller_transfer_settings,
     load_state_artifact,
     make_engineering_summary,
     provenance_validation_errors,
     sha256_file,
+    sha256_state,
     write_engineering_summary,
 )
 from ehl_solver.limited_audit import audit_limited_state
@@ -88,7 +91,7 @@ def _verify_provenance_chain(report_path, report, provenance, seen=None):
     seed = provenance["seed"]
     parent = seed.get("parent")
     if parent is None:
-        return
+        return []
     root = Path(provenance["lineage_root"])
     if not root.is_absolute():
         root = REPOSITORY_ROOT / root
@@ -103,7 +106,7 @@ def _verify_provenance_chain(report_path, report, provenance, seen=None):
     parent_report = json.loads(report_path.read_text(encoding="utf-8"))
     if parent_report.get("status") != "accepted_audited_root":
         raise ValueError("provenance parent report is not an accepted audited root")
-    _, parent_artifact = load_state_artifact(state_path)
+    parent_state, parent_artifact = load_state_artifact(state_path)
     declared_parent_artifact = parent_report.get("state_artifact")
     if (
         parent_artifact.get("role") != "accepted_root"
@@ -141,9 +144,41 @@ def _verify_provenance_chain(report_path, report, provenance, seen=None):
     ]
     if provenance["continuation_lineage"] != expected_lineage:
         raise ValueError("continuation lineage does not match the saved parent report")
-    _verify_provenance_chain(
+    transfer = seed["transfer"]
+    expected_transfer = finite_roller_transfer_settings(
+        parent["case_configuration"],
+        provenance["case_configuration"],
+        mirror_seed=seed["kind"] == "mirrored_accepted_root",
+        implementation_sha256=transfer["implementation_sha256"],
+    )
+    if transfer != expected_transfer:
+        raise ValueError("recorded seed transfer settings do not match the cases")
+    if sha256_file(finite_roller_ehl.__file__) != transfer["implementation_sha256"]:
+        raise ValueError("saved seed transfer implementation differs from audit code")
+    source_case = FiniteRollerEHLCase(**parent["case_configuration"])
+    target_case = FiniteRollerEHLCase(**provenance["case_configuration"])
+    transfer_function = (
+        finite_roller_ehl.mirror_finite_roller_seed
+        if seed["kind"] == "mirrored_accepted_root"
+        else finite_roller_ehl.transfer_finite_roller_seed
+    )
+    replayed_state = transfer_function(source_case, parent_state, target_case)
+    replayed_hash = sha256_state(replayed_state)
+    if replayed_hash != provenance["initial_seed_state_sha256"]:
+        raise ValueError("replayed parent transfer does not match the initial seed hash")
+    verified = _verify_provenance_chain(
         report_path, parent_report, parent_provenance, seen=seen
     )
+    verified.append(
+        {
+            "parent_archive_sha256": parent["state_archive_sha256"],
+            "parent_array_sha256": parent["state_array_sha256"],
+            "parent_report_sha256": parent["report_sha256"],
+            "transfer_implementation_sha256": transfer["implementation_sha256"],
+            "replayed_seed_sha256": replayed_hash,
+        }
+    )
+    return verified
 
 
 def qualify_saved_state(report_path, state_path=None):
@@ -200,13 +235,14 @@ def qualify_saved_state(report_path, state_path=None):
 
     provenance = report.get("provenance")
     embedded_provenance = archive_metadata.get("provenance")
+    verified_transfers = []
     if provenance is not None:
         if embedded_provenance != provenance:
             raise ValueError("report provenance does not match provenance in the state")
         errors = provenance_validation_errors(provenance)
         if errors:
             raise ValueError("source report provenance is inconsistent: " + "; ".join(errors))
-        _verify_provenance_chain(report_path, report, provenance)
+        verified_transfers = _verify_provenance_chain(report_path, report, provenance)
     else:
         if embedded_provenance is not None:
             raise ValueError("state archive contains provenance missing from its report")
@@ -258,6 +294,7 @@ def qualify_saved_state(report_path, state_path=None):
             "elasticity_reconstruction_method"
         ),
         "does_not_resume_or_modify_solver": True,
+        "verified_parent_transfers": verified_transfers,
     }
     return summary
 

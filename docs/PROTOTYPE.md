@@ -61,9 +61,11 @@ law and the declared ambient density. No temperature is inferred.
 meters. If omitted in Python/JSON, they resolve to three dry Hertz radii;
 the emitted `case.json` always records the actual SI dimensions. Shipped
 JSON widths are fixed numbers: editing the load alone preserves those widths,
-so review domain adequacy as well as resolution. The CPU prototype enforces
-20,000 physical nodes and at most 30 Newton corrections / 10 Krylov cycles.
-`--max-iterations` can lower the correction budget, never raise it.
+so review domain adequacy as well as resolution. The CPU prototype defaults
+to 20,000 physical nodes, 30 Newton corrections and 10 Krylov cycles.
+`maximum_physical_nodes` can explicitly select 30,000, 40,000, 50,000, 70,000,
+100,000, 300,000 or 1,100,000 nodes; this is not a memory or convergence
+guarantee. `--max-iterations` accepts 0 to 100 corrections.
 
 - `report.md`: film-height comparison and numerical acceptance summary.
 - `fields.png`: unfiltered pressure, contact-region film and convergence plots.
@@ -75,7 +77,9 @@ so review domain adequacy as well as resolution. The CPU prototype enforces
   physical units/nondimensionalization, hashes, runtime and validation limits.
 - `source/ehl_solver/`: exact Python package source snapshot for the run.
 
-`--no-plots` skips rendering. An accepted numerical root exits with code 0;
+`--no-plots` skips the interactive plot and `fields.png` copy; the standard
+summary figure and profiles are still generated when a final state exists.
+An accepted numerical root exits with code 0;
 nonconvergence exits with code 1 and preserves its last state and diagnostics.
 Invalid input exits with code 2. A rejected run cannot be used as an accepted
 seed. State checksums, physical parameters and transport schemes must match;
@@ -108,4 +112,4 @@ The subsequent [joint-refinement study](JOINT_REFINEMENT.md) keeps the domain
 and spacing ratio fixed, tracks raw/fitted minimum locations and records the
 remaining exit-pressure sensitivity. Its separate example driver requires
 explicit selection of the existing 30k allowance for meshes beyond 20k;
-the standalone CLI cap is unchanged.
+the standalone CLI also requires an explicit supported budget beyond 20k.

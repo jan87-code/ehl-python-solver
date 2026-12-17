@@ -5,10 +5,12 @@
 The [product/GUI plan](PRODUCT_ROADMAP.md) records the user-requested sequence:
 finish and validate the steady point-contact core; stabilize the shared
 application/inputs/results; build the GUI and final everyday-use documentation;
-then pass the v1 release gate and merge into `main`. Post-release work adds
-line contact, transient isothermal behavior, steady TEHL and combined transient
-TEHL through separately benchmarked feature branches. The order of those
-extensions is proposed; no such model is marked implemented by this plan.
+then pass the v1 release gate and merge into `main`. The plan places line
+contact, transient isothermal behavior, steady TEHL and combined transient
+TEHL outside v1. Bounded stationary line-contact research has since been
+implemented; its separate qualification limits do not change the release
+scope. See [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md) for the
+current assessment.
 
 The circular point-contact validation phase is **frozen at a
 preliminary-evidence level** as of 2026-11-19. This closes the bounded
@@ -19,6 +21,33 @@ crowned/profiled roller geometry and tilt. Reopen circular physical
 validation only against the evidence gates at the end of
 [VALIDATION_REPORT.md](VALIDATION_REPORT.md), not through automatic uniform
 refinement or physical-parameter tuning.
+
+### V1 readiness assessment
+
+[V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md) assesses the solver at
+`c2ede009726256a1454f42d48926443c5c8fa445`. V1 is **blocked** by the
+circular numerical/physical evidence, shared application/data contract, GUI,
+clean installation and release-CI gates. Bounded line and roller results
+remain research modes outside the specified V1 product scope.
+
+The CPU backend smoke check and tracked point-case configuration parsing
+passed. The 200 N `(ny,nx)=(33,49)` CPU CLI example accepted a root with
+minimum/central film 104.878/436.669 nm and independent force 200 N. The default
+finite-roller preflight reported a host-memory warning;
+the other findings passed. A focused CPU suite covering the small standalone
+point run and roller preflight, saved-state qualification and postprocessing
+passed 20 tests. The saved 65x129 Hertz-seeded and parent-transfer roots were
+independently re-audited and postprocessed; both retained valid provenance,
+and physical validation remained `not_established`. No new large solve was
+run. The assessment also corrects outdated line-EHL status, point-prototype
+node/correction budgets, plot behavior and a machine-specific guide path.
+Existing local ignored reports remain necessary to reproduce the roller
+re-audit and are not portable release artifacts.
+
+Full validation: `pytest -q` passed 1113 tests with one skip and three
+PyTorch warnings. `ruff check .` reported the pre-existing E501 in the
+untracked `.kilo` tree; `ruff check . --exclude .kilo` passed. No solver
+physics or acceptance gates changed.
 
 ## Shared contact geometry and dry-contact foundation (2026-11-19)
 
@@ -37,8 +66,9 @@ geometries. The roller uses a common axial `g(y)` protocol, including
 cylindrical, parabolic, circular, capped generic logarithmic and bounded
 tabulated profiles; arbitrary callable profile laws remain supported. Axial tilt is a separate
 additive `y*tan(alpha)` component, and the sum can accept future time-varying
-surface or roughness components. This does not implement a GUI/CLI solver
-dispatcher or transient/crowned-roller EHL.
+surface or roughness components. The geometry factory does not itself
+implement a GUI/CLI solver dispatcher or transient EHL; the separately
+implemented bounded stationary finite-roller solver is described below.
 
 A separate dry elastic-contact foundation uses the verified zero-padded FFT
 half-space operator and matches circular and elliptical Hertz references at
@@ -1239,7 +1269,10 @@ gate is separate from the scientific v1 gate; an executable does not validate
 the physical model.
 
 
-- [x] Python packaging, GitHub CPU CI, Codex guidance and optional GPU backend
+- [x] Python packaging, Codex guidance and optional GPU backend
+- [ ] Release-grade CPU CI and clean installation validation: the current
+  checkout contains no tracked `.github/workflows` definition; external CI
+  was not assessed.
 - [x] Analytical Hertz reference and unit tests
 - [x] FFT linear convolution parity with direct CPU reference (generic kernel)
 - [x] Half-space elasticity: singularity-aware cell-integrated DC-FFT kernel

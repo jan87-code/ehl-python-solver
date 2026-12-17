@@ -43,7 +43,9 @@ snapshots. The coarse result is not a mesh-converged engineering prediction.
 Start with the [everyday user guide](docs/USER_GUIDE.md) for input parameters,
 running a case and opening its results. The [product and GUI plan](docs/PRODUCT_ROADMAP.md)
 defines the future v1 release, conditional merge into `main` and later transient,
-TEHL and point/line-contact development.
+TEHL and point/line-contact development. The
+[V1 readiness assessment](docs/V1_RELEASE_READINESS.md) records the current
+blocked release gate and evidence-limited capabilities.
 
 See [prototype usage](docs/PROTOTYPE.md) and
 [validation results](docs/PROTOTYPE_VALIDATION.md) for refinement commands,

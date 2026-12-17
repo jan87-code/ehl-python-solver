@@ -12,10 +12,9 @@ incomplete: numerical convergence alone is not an accuracy guarantee.
 
 ## 1. Create your input file
 
-Open a terminal at the repository root. In this workspace:
+Open a terminal at the repository root:
 
 ```bash
-cd /home/jan/Projects/EHL-Solver
 cp -n cases/circular_200n.json cases/my_case.json
 ```
 
@@ -40,6 +39,7 @@ and does not allow comments. These are the current field names:
 | `roelands_pressure_pa` | Roelands pressure reference, Pa | `196000000.0` |
 | `viscosity_reference_pa_s` | Roelands law's viscosity reference, Pa s | `6.31e-5` |
 | `ny`, `nx` | Odd grid counts; arrays use `(ny,nx)` | `33`, `49` |
+| `maximum_physical_nodes` | Explicit node budget; defaults to 20,000 | `20000` |
 | `domain_half_width_x_m` | Half-domain length in x, m; or automatic `null` | `null` |
 | `domain_half_width_y_m` | Half-domain length in y, m; or automatic `null` | `null` |
 | `transport` | Explicit current numerical candidate/reference | `"donor"` |
@@ -80,9 +80,11 @@ Every run needs a **new output directory**. For another trial use
 prints numerical status, minimum/central film in nm, force and mass diagnostics,
 and the report path. It creates the output directory itself.
 
-The default case is limited to 20,000 physical grid nodes; larger runs require
-an explicit supported node budget, up to 100,000. The prototype permits at most
-100 Newton corrections and 10 Krylov cycles. Arbitrary parameter changes are
+The default case is limited to 20,000 physical grid nodes. Explicit supported
+budgets are 30,000, 40,000, 50,000, 70,000, 100,000, 300,000 and 1,100,000;
+specifying one does not guarantee adequate memory or convergence. The default
+is 30 Newton corrections; `--max-iterations` permits 0 to 100, with at most
+10 Krylov cycles. Arbitrary parameter changes are
 not guaranteed to converge or lie in an independently validated range. Do not
 lower acceptance criteria to turn a rejected case into an accepted result.
 

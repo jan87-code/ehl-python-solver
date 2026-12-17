@@ -9,6 +9,8 @@ The existing numerical evidence and detailed development history remain in
 [ROADMAP.md](ROADMAP.md). Today's working CLI is described in
 [USER_GUIDE.md](USER_GUIDE.md). Current package version 0.1.0 is a research
 prototype; the milestones below define a future v1, not an existing release.
+The current gate-by-gate assessment is in
+[V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md).
 
 ## Agreed order and v1 scope
 
@@ -23,8 +25,8 @@ The v1 baseline is the smooth, fully flooded, steady isothermal circular
 point-contact model over a **declared validated parameter range**, with
 pressure-dependent fluid laws, mass-conserving cavitation, elasticity and load
 control. Broader geometry or material coverage requires its own evidence.
-Transient, thermal and line-contact modes are post-release extensions in this
-plan. A GUI must not imply that those modes already work.
+Transient, thermal and line-contact modes are outside V1 in this plan. A GUI
+must not present them as supported V1 options.
 
 Milestones use completion gates rather than promised calendar dates. The
 remaining numerical robustness/accuracy work determines when the core is
@@ -209,22 +211,23 @@ Line contact is proposed first to establish an additional steady reference
 before adding time and thermal coupling.
 
 The shared geometry interface, distinct dry plane-strain elastic operator,
-explicit N/m line-load integration, Hertz dry benchmark and a prescribed-film
-1-D line-contact JFO flow prototype are implemented. Their verified scope and
-evidence are in [`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md) and
-[`PHYSICS.md`](PHYSICS.md). Remaining F1 work is elastic film coupling,
-strict minimum-film feasibility, dimensional line-load closure and a matched
-line-contact EHL reference. Contact geometry selection and additive profile/
-tilt configuration are centralized; the remaining GUI/CLI work should consume
-that common configuration rather than duplicate shape selection in solver
-scripts.
+explicit N/m line-load integration, Hertz dry benchmark, prescribed-film JFO
+flow and stationary load-controlled line EHL/JFO are implemented. The
+published `M=20,L=10` numerical benchmark has accepted, independently
+audited roots through 4097 nodes, but minimum/outlet/spike accuracy and
+experimental validation remain unresolved. Their bounded evidence is in
+[`CONTACT_GEOMETRY.md`](CONTACT_GEOMETRY.md) and [`PHYSICS.md`](PHYSICS.md).
+These research results do not make line EHL part of the v1 release scope.
+Contact geometry selection and additive profile/tilt configuration are
+centralized; remaining GUI/CLI work should consume that common configuration
+rather than duplicate shape selection in solver scripts.
 Line load remains force per length, N/m, whereas point-contact load is total
 force, N. If the interface accepts total force for a line model, require an
 explicit modeled width and record the conversion assumptions. Never
 reinterpret 200 N as 200 N/m.
 
-Implement and validate the line model first, then enable the GUI/CLI
-point/line selector. Setting `ny=1` on the present point solver is not a line
+Complete the line-model validation first, then enable the GUI/CLI point/line
+selector. Setting `ny=1` on the present point solver is not a line
 implementation. Line results use the appropriate x profiles; do not fabricate
 a 2-D point-contact plot. Changing model creates a distinct case and cannot
 silently reuse an incompatible accepted seed.

@@ -1,0 +1,154 @@
+# V1 release-readiness assessment
+
+**Decision: blocked. Do not tag V1.** The assessed solver revision is
+`c2ede009726256a1454f42d48926443c5c8fa445` on `develop`; this assessment
+adds documentation corrections without changing that solver. Package
+`0.1.0` remains a research prototype. The gate is the circular point-contact
+product defined in [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md), not a claim that
+all research modes are ready to ship. Numerical root acceptance, spatial
+accuracy, provenance and experimental physical validation are distinct.
+
+## Capability matrix
+
+| Capability | Implemented | Qualified evidence | Experimental or unsupported boundary |
+| --- | --- | --- | --- |
+| Dry circular/elliptical point contact and FFT half-space elasticity | Yes | Finite-grid Hertz and direct/FFT checks for the specific cases below | Not a general accuracy bound or an EHL validation. |
+| Circular steady isothermal JFO/EHL, force control | CPU prototype and donor/arithmetic formulations | Independently audited finite-grid roots for specified 50 N, 200 N and 15 N cases | Donor is a candidate; mesh/exit/side-lobe and experimental accuracy are open. No validated operating range is declared. |
+| Prescribed-film Reynolds/JFO, signed full-film Newton/Picard/load continuation | Yes | Discrete and restricted mathematical reference benchmarks | Signed tensile-pressure models do not establish physical cavitation or EHL load closure. |
+| Dry plane-strain line contact | Yes, separate 1-D operator and N/m load | Specific Hertz/datum/grid comparison below | Not a finite-body or coupled EHL validation. |
+| Stationary line EHL/JFO | Yes, separate 1-D load-controlled formulation | `M=20,L=10` numerical reference, independently audited 257–4097-node roots | Bulk comparison is numerical, not experimental; outlet/minimum/spike remain unresolved. Outside V1 scope. |
+| Finite-roller stationary EHL, prescribed tilt | Yes, bounded half-space research path | Specific 100 N states and refinement checks below; 65x129 provenance and reporting paths separately qualified | No general roller/tilt range, finite-body compliance, resolved spike or experimental validation. Outside V1 scope. |
+| Finite-roller force/moment control | Yes, including opt-in globalization experiments | Three discrete moment targets at 769x577, CPU-audited | Intermediate root and nested continuation unresolved and memory-gated; no general moment envelope. |
+| GPU | Optional signed full-film NVIDIA path; hybrid CUDA JFO with CPU residual/audit and SuperLU in documented paths | Operator/solver parity for the cited cases and environments | Not a generally verified GPU-resident JFO solver; CPU is the reference. ROCm and broader platforms remain unqualified. |
+| GUI, shared application service, cancellation, portable cross-install bundles | Partial CLI/results infrastructure only | Small point and finite-roller workflows below | GUI and the complete shared service/portability/cancellation contract are not established. |
+| Transient, thermal, shear-thinning and general roughness EHL | Not supported as a validated product | None claimed | Outside V1; geometry composition alone is not a time-dependent solver. |
+
+## Evidence-limited geometry envelope
+
+Grid dimensions below are `(nx,ny)` unless stated otherwise; arrays use
+`(ny,nx)`, entrainment is positive x, pressure is Pa, length m, force N,
+moment N m, and plane-strain line load N/m. These are isolated evidence
+points, **not** interpolation ranges or physical-validation guarantees.
+
+* **Dry point:** at 5 N and `E*=113 GPa`, the circular case uses `R=15 mm`
+  on 33² and 65² grids; the elliptical case uses `Rx=15 mm`, `Ry=60 mm`
+  on 65². Finite-grid error and KKT evidence are in
+  [CONTACT_GEOMETRY.md](CONTACT_GEOMETRY.md#hertz-verification-evidence).
+* **Circular EHL:** the 50 N and 200 N examples use `R=15 mm`,
+  `E*=113 GPa`, `eta0=0.04 Pa s`, `rho0=850 kg/m³`, `Ue=2 m/s` and
+  ambient viscosity slope `2.21e-8 Pa^-1`, with distinct declared Roelands
+  reference parameters. Their numerical roots and limited directional
+  grid/domain comparisons are in [PROTOTYPE_VALIDATION.md](PROTOTYPE_VALIDATION.md).
+  The 200 N minimum film, side lobes and outlet pressure remain sensitive.
+  Ciulli's 15 N, 0.2 m/s case has separately audited donor roots through
+  513² and limited domain checks, not demonstrated full mesh convergence.
+  The Figure 13 comparison was made on 129², with longitudinal/transverse
+  RMSE 40.8/37.4 nm; it exceeds estimated digitization RMS and is not
+  physical validation. The paper did not apply the pressure-dependent
+  refractive-index correction. See
+  [EXPERIMENTAL_VALIDATION.md](EXPERIMENTAL_VALIDATION.md) and
+  [VALIDATION_REPORT.md](VALIDATION_REPORT.md).
+* **Dry line:** the recorded plane-strain Hertz case is `W=1000 N/m`,
+  `R=10 mm`, `E*=113 GPa`, with a stated logarithmic displacement datum;
+  33, 65 and 129 nodes were checked. See
+  [CONTACT_GEOMETRY.md](CONTACT_GEOMETRY.md#dry-plane-strain-line-contact).
+* **Line EHL:** Venner and ten Napel's numerical `M=20,L=10` case,
+  `W=302642.095760196 N/m`, `R=10 mm` and `E*=113 GPa`, has accepted roots
+  at 257, 513, 1025, 2049 and 4097 nodes. The digitized comparison is to
+  published *numerical* profiles, not an experiment. Its unresolved outlet
+  discrepancy and uncertainty are recorded in [PHYSICS.md](PHYSICS.md#published-high-m-line-contact-benchmark).
+* **Finite roller:** for `F=100 N`, `Rx=10 mm`, `L=1 mm`, 2 µm parabolic
+  relief with outer-10% C1 blend, `eta0=0.04 Pa s`, `rho0=850 kg/m³`,
+  `Ue=2 m/s` and slope `2.21e-8 Pa^-1`, accepted prescribed tilts include
+  0 and ±0.25 mrad on 65x129, 129x257 and 193x385; 0 and +0.25 mrad
+  were refined to 769x513. A documented +0.05 mrad continuation reaches
+  +0.5 mrad, with 769x513 to 769x577 axial comparison and a mirrored
+  -0.5 mrad audit. The 769x577 force/moment roots cover only `Mx=0` and
+  approximately `±0.00274413 N m`. The outlet spike is unresolved and the
+  low-pressure axial tail is boundary-adjacent. The +0.25 mrad 769x577
+  root and intermediate moment target remain unqualified. Full conditions,
+  histories and limits: [ROADMAP.md](ROADMAP.md#stationary-isothermal-finite-roller-jfoehl-starter-2026-11-20)
+  and [CONTACT_GEOMETRY.md](CONTACT_GEOMETRY.md).
+
+## Workflow check and reproducibility
+
+| Stage | Available evidence | Remaining release boundary |
+| --- | --- | --- |
+| Configuration | Tracked 50 N/200 N JSON files parse as `PointContactCase`; explicit SI validation and budgets exist. The roller has a separate case adapter. | A common versioned application schema, migration and unit-facing GUI are not qualified. |
+| Preflight | Roller geometry, grid, boundary, configured workspace and host-memory findings are advisory except existing hard workspace guards. The tested default case returned a host-memory warning; other findings passed. | Sampling thresholds and SuperLU estimates are heuristics, not EHL support predictions. Live checks do not measure free commit or CUDA memory. Point CLI has input/workspace checks, not the same roller preflight. |
+| Execute | The tracked 200 N CPU case ran at `(ny,nx)=(33,49)` and reported an accepted numerical root with 104.878/436.669 nm minimum/central film; the standalone execution test also passed. A clean-commit 65x129 roller run and same-grid parent transfer are recorded in [ROADMAP.md](ROADMAP.md#reproducible-finite-roller-execution-and-saved-state-qualification-2026-12-17). | Results are finite-grid roots, not physical accuracy. Complete shared progress, cancellation and cross-platform installation are not qualified. |
+| Independent audit | Point `load_run` re-audits accepted seeds; roller report-only qualification rechecks CPU physics, roles, hashes and parent-transfer replay. Both saved 65x129 roots were requalified in this assessment with valid provenance. | Historical larger roller roots may lack complete provenance. Transfer replay requires matching source and may depend on platform/dependencies. |
+| Postprocess | Both small saved roots were re-audited together and produced JSON, axial load CSV and comparison plots. Numerical/provenance status and `physical_validation: not_established` remain explicit. | Thresholded support is diagnostic, not a converged boundary prediction. Bundled portable cross-install reopening is not established. |
+
+Tracked inputs, scripts, tests and documentation are available in a checkout;
+the small roller reports and archives used here are **local ignored outputs**,
+not shipped portable fixtures. Two other historical Ciulli output files are
+tracked; do not assume all `results` are ignored. Without the referenced
+local reports and parent artifacts, the roller report commands below cannot
+reproduce the audit. Details, archive hashes and exact clean execution
+commits are recorded in [CONTACT_GEOMETRY.md](CONTACT_GEOMETRY.md#clean-commit-65x129-execution-and-independent-requalification).
+
+From the repository root in an environment with the project and dependencies
+already installed, the following PowerShell example runs the small CPU point
+case and re-audits existing roller results without a roller solve. Choose a
+new output directory; the explicit guard avoids overwriting existing results.
+The point example is a finite-grid numerical check, not a validated prediction.
+
+```powershell
+$out = 'results\v1-readiness-reproduction'
+if (Test-Path -LiteralPath $out) { throw 'Choose a new output directory' }
+New-Item -ItemType Directory -Path $out | Out-Null
+python -m ehl_solver.cli --backend numpy
+python -m ehl_solver.finite_roller_preflight
+python -m ehl_solver.prototype_cli --case cases\circular_200n.json --output "$out\point" --no-plots
+$parent = 'results\finite_roller_provenance_e2e_20261217_1421\A_symmetric_65x129\A_symmetric_65x129_report.json'
+$child = 'results\finite_roller_provenance_e2e_20261217_1421\B_plus_parent_transfer_65x129\B_plus_parent_transfer_65x129_report.json'
+python -m examples.qualify_finite_roller_saved_state --report $parent --output "$out\parent_qualification.json"
+python -m examples.qualify_finite_roller_saved_state --report $child --output "$out\child_qualification.json"
+python -m examples.postprocess_finite_roller_saved_states --report $parent --report $child --output-dir "$out\roller_comparison"
+```
+
+The point run should report `accepted_numerical_root` under the existing
+gates; `(ny,nx)=(33,49)` reference central/minimum film is approximately 436.669/104.878
+nm. The roller qualifications should report
+`independently_requalified_accepted_root` and valid provenance. Each command
+must succeed; a warning or absent artifact must not be interpreted as an
+accepted result. The examples modules above require a source checkout, and
+the commands are not evidence of a clean installation.
+
+Validation in this worktree: `pytest -q` passed 1113 tests with one skip and
+three PyTorch warnings. Full `ruff check .` reported a pre-existing E501 in
+the untracked `.kilo` tree; `ruff check . --exclude .kilo` passed.
+
+## Release-blocking gates and next actions
+
+1. **R1 — numerical and physical evidence:** define accuracy targets and a
+   defensible circular operating/material envelope; resolve the relevant
+   mesh/domain/exit/minimum uncertainty and compare against independent
+   experimental data with numerical, constitutive and measurement
+   uncertainties separated. A correlation or accepted residual alone is
+   insufficient. The preliminary circular baseline remains frozen until the
+   reopening conditions in [VALIDATION_REPORT.md](VALIDATION_REPORT.md) hold.
+2. **R2 — application/data contract:** complete and test the versioned shared
+   service, bounded progress/cancellation, failure states, migration and
+   genuinely portable results. Current individual case and audit tools do
+   not establish this contract.
+3. **R3 — GUI:** implement and verify the planned shared-core desktop workflow,
+   including units, run/cancel, saved results and CLI/GUI parity.
+4. **R4 — installation and user evidence:** verify clean supported-platform
+   installations, ship reproducible examples and portable qualification
+   artifacts, and complete the final CLI/GUI walkthrough. A local Windows
+   executable smoke test is not a clean-machine distribution test.
+5. **R5 — release checks:** establish clean full CPU CI and Ruff, failure,
+   cancellation, migration and reproducibility checks, reviewed release
+   notes and artifacts. No tracked `.github/workflows` definition is present
+   in this checkout; external CI was not assessed. The unrelated untracked
+   local `.kilo` tree currently causes a full-tree Ruff E501 and is not a
+   shipped-code defect.
+
+Do not reopen the intermediate roller solve as a V1 prerequisite. The
+historical resource assessment sets conservative planning floors of 42 GiB
+free physical RAM and 60 GiB free commit for the deferred 769x577 +0.25 mrad
+case; extrapolation and temporary allocations are uncertain. A current
+roller preflight warning does not supersede that gate. Do not change solver
+tolerances, physical inputs or acceptance gates to satisfy release criteria.

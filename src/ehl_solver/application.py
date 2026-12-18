@@ -112,6 +112,17 @@ class _ProgressCallbackFailure(RuntimeError):
     pass
 
 
+class _CancellationRequested(RuntimeError):
+    pass
+
+
+def atomic_write_text(path: str | Path, text: str) -> None:
+    path = Path(path)
+    temporary_path = path.with_name(f".{path.name}.tmp")
+    temporary_path.write_text(text, encoding="utf-8")
+    temporary_path.replace(path)
+
+
 def load_point_case(path: str | Path | None = None) -> PointContactCase:
     """Load the existing flat SI JSON format into the validated case model."""
     if path is None:
@@ -231,6 +242,7 @@ def run_application(
     request: ApplicationRunRequest,
     *,
     progress_callback: Callable[[ApplicationProgress], None] | None = None,
+    cancellation_requested: Callable[[], bool] | None = None,
 ) -> ApplicationRunResult:
     """Run one validated point-contact case through preflight, solver and audit."""
     preflight = preflight_run(request)
@@ -265,6 +277,7 @@ def run_application(
             plots=request.plots,
             workspace_limit_bytes=request.workspace_limit_bytes,
             progress_callback=progress_callback,
+            cancellation_requested=cancellation_requested,
         )
     except _ProgressCallbackFailure as exc:
         raise ApplicationError(
@@ -371,6 +384,24 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def _load_root_archive(case, path):
+    with np.load(path, allow_pickle=False) as archive:
+        problem = case.problem()
+        np.testing.assert_array_equal(archive["x_m"], problem.x_m)
+        np.testing.assert_array_equal(archive["y_m"], problem.y_m)
+        solution = PropertyCoupledSolution(
+            archive["pressure_pa"],
+            archive["theta"],
+            archive["film_m"],
+            archive["displacement_m"],
+            problem.load_n(archive["pressure_pa"]),
+            {},
+            (),
+            1.0,
+        )
+        return WarmPropertyRoot(float(archive["offset_m"]), solution)
+
+
 def load_run(directory):
     """Re-audit an accepted prototype result before using its fields as a seed."""
     directory = Path(directory)
@@ -381,21 +412,7 @@ def load_run(directory):
     path = directory / "solution.npz"
     if digest(path) != report["state_sha256"]:
         raise ValueError("Seed state checksum does not match report")
-    with np.load(path, allow_pickle=False) as a:
-        problem = case.problem()
-        np.testing.assert_array_equal(a["x_m"], problem.x_m)
-        np.testing.assert_array_equal(a["y_m"], problem.y_m)
-        solution = PropertyCoupledSolution(
-            a["pressure_pa"],
-            a["theta"],
-            a["film_m"],
-            a["displacement_m"],
-            problem.load_n(a["pressure_pa"]),
-            {},
-            (),
-            1.0,
-        )
-        root = WarmPropertyRoot(float(a["offset_m"]), solution)
+    root = _load_root_archive(case, path)
     audit = audit_root(case, root)
     if not audit["numerically_accepted"]:
         raise ValueError("Saved seed failed independent numerical audit")
@@ -465,10 +482,20 @@ package sources: `source/ehl_solver/`.
 
 def write_failure_markdown(directory, report):
     diagnostics = json.dumps(clean_json(report.get("failure_diagnostics", {})), indent=2)
+    status = report["status"]
+    status_detail = {
+        "cancelled": (
+            "The run was cooperatively cancelled at a safe solver boundary. "
+            "Saved iteration states are checkpoints, not accepted roots."
+        ),
+        "interrupted": (
+            "The worker stopped before completing qualification. Saved iteration states "
+            "are checkpoints, not accepted roots."
+        ),
+    }.get(status, "No valid numerical root was produced, so solution fields are unavailable.")
     text = f"""# Circular point-contact prototype result
 
-Status: **{report["status"]}**. No valid numerical root was produced, so
-solution fields and a field plot are unavailable.
+Status: **{status}**. {status_detail}
 
 Failure: {report.get("failure_reason", "No valid numerical root was produced.")}
 
@@ -493,16 +520,36 @@ def run_case(
     plots=True,
     workspace_limit_bytes=2**30,
     progress_callback=None,
+    cancellation_requested=None,
 ):
     if type(maximum_iterations) is not int or not 0 <= maximum_iterations <= 100:
         raise ValueError("Correction budget must be in 0..100")
     started = time.perf_counter()
     directory = Path(directory)
+    if cancellation_requested is not None and cancellation_requested():
+        directory.mkdir(parents=True, exist_ok=False)
+        case_values = asdict(case)
+        (directory / "case.json").write_text(json.dumps(case_values, indent=2))
+        report = {
+            "status": "cancelled",
+            "case": case_values,
+            "maximum_corrections": maximum_iterations,
+            "iterations": [],
+            "physical_validation_complete": False,
+            "failure_reason": "Cancellation requested before solver setup.",
+            "cancellation": {"safe_boundary": "before_solver_setup"},
+        }
+        atomic_write_text(
+            directory / "summary.json",
+            json.dumps(clean_json(report), indent=2, allow_nan=False),
+        )
+        write_failure_markdown(directory, report)
+        return report
     system = case.system(workspace_limit_bytes=workspace_limit_bytes)
     if seed_directory is None:
         state, initialization = hertz_guess(case, system)
     else:
-        old_case, old_root, _old_report = load_run(seed_directory)
+        old_case, old_root, _ = load_run(seed_directory)
         state, initialization = transfer_guess(old_case, case, old_root, system)
         initialization.update(
             source=str(seed_directory), source_sha256=digest(Path(seed_directory) / "solution.npz")
@@ -552,8 +599,9 @@ def run_case(
         report["source_sha256"][path.name] = digest(path)
 
     def write():
-        (directory / "summary.json").write_text(
-            json.dumps(clean_json(report), indent=2, allow_nan=False)
+        atomic_write_text(
+            directory / "summary.json",
+            json.dumps(clean_json(report), indent=2, allow_nan=False),
         )
 
     latest = {}
@@ -587,6 +635,10 @@ def run_case(
                 ]),
             ),
         )
+        if cancellation_requested is not None and cancellation_requested():
+            raise _CancellationRequested(
+                f"Cancellation requested at completed Newton state {iteration}."
+            )
 
     write()
     try:
@@ -608,6 +660,22 @@ def run_case(
         report.update(
             status="rejected", failure_reason=str(exc), failure_diagnostics=exc.diagnostics
         )
+    except PropertyStateObserverError as exc:
+        if not isinstance(exc.__cause__, _CancellationRequested):
+            raise
+        report.update(
+            status="cancelled",
+            failure_reason=str(exc.__cause__),
+            cancellation={
+                "safe_boundary": "newton_state_observer",
+                "last_checkpoint_iteration": (
+                    report["iterations"][-1]["iteration"] if report["iterations"] else None
+                ),
+            },
+        )
+        write()
+        write_failure_markdown(directory, report)
+        return report
     if root is None:
         write()
         write_failure_markdown(directory, report)
@@ -621,6 +689,7 @@ def run_case(
     report["history_audit"] = audit_history(history)
     save_state(directory / "solution.npz", system, latest["state"], root)
     report["state_sha256"] = digest(directory / "solution.npz")
+    write()
     summary_figure, profile_data = write_run_summary(
         system.problem.x_m,
         system.problem.y_m,

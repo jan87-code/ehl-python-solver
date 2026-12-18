@@ -1,0 +1,281 @@
+import json
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+from ehl_solver.application import (
+    ApplicationRunRequest,
+    digest,
+    load_point_case,
+    run_case,
+)
+from ehl_solver.application_worker import ApplicationWorker
+
+
+def small_case():
+    return load_point_case(Path(__file__).parents[1] / "cases" / "circular_50n.json")
+
+
+def receive_terminal(worker, timeout=30):
+    events = []
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        event = worker.poll_event(timeout=0.1)
+        if event is None:
+            continue
+        events.append(event)
+        if event.kind in {"completed", "cancelled", "error", "interrupted"}:
+            return events, event
+    raise AssertionError("worker did not produce a terminal event")
+
+
+class FakeProcess:
+    def __init__(self, *, alive, exitcode=None):
+        self.alive = alive
+        self.exitcode = exitcode
+        self.terminated = False
+        self.killed = False
+        self.join_timeouts = []
+
+    def is_alive(self):
+        return self.alive
+
+    def terminate(self):
+        self.terminated = True
+
+    def kill(self):
+        self.killed = True
+        self.alive = False
+
+    def join(self, timeout=None):
+        self.join_timeouts.append(timeout)
+        return None
+
+    def close(self):
+        return None
+
+
+def test_spawn_worker_completes_and_cleans_up(tmp_path):
+    output = tmp_path / "accepted"
+    worker = ApplicationWorker(
+        ApplicationRunRequest(case=small_case(), output_directory=output, plots=False)
+    )
+    worker.start()
+    try:
+        events, terminal = receive_terminal(worker)
+    finally:
+        worker.close()
+
+    assert terminal.kind == "completed"
+    assert terminal.result is not None
+    assert terminal.result.accepted
+    assert terminal.result.independent_audit["numerically_accepted"]
+    assert any(event.kind == "progress" for event in events)
+    assert not worker.is_alive
+
+
+def test_spawn_worker_cooperatively_cancels_without_promoting_checkpoint(tmp_path):
+    output = tmp_path / "cancelled"
+    worker = ApplicationWorker(
+        ApplicationRunRequest(case=small_case(), output_directory=output, plots=False),
+        cancellation_grace_seconds=10,
+    )
+    worker.start()
+    try:
+        worker.request_cancel()
+        events, terminal = receive_terminal(worker)
+    finally:
+        worker.close()
+
+    assert terminal.kind == "cancelled"
+    assert terminal.result is not None
+    assert not terminal.result.accepted
+    assert terminal.result.status == "cancelled"
+    assert terminal.result.solution_path is None
+    assert not (output / "solution.npz").exists()
+    assert not worker.is_alive
+    assert any(event.kind == "progress" for event in events)
+
+
+def test_spawn_worker_reports_preflight_failure_and_cleans_up(tmp_path):
+    worker = ApplicationWorker(
+        ApplicationRunRequest(
+            case=small_case(),
+            output_directory=tmp_path / "invalid",
+            maximum_iterations=101,
+        )
+    )
+    worker.start()
+    try:
+        _, terminal = receive_terminal(worker)
+    finally:
+        worker.close()
+
+    assert terminal.kind == "error"
+    assert terminal.error is not None
+    assert terminal.error.code == "preflight_blocked"
+    assert not worker.is_alive
+
+
+def test_cancel_fallback_terminates_then_kills_unresponsive_process(tmp_path):
+    worker = ApplicationWorker(
+        ApplicationRunRequest(case=small_case(), output_directory=tmp_path / "fallback"),
+        termination_grace_seconds=0,
+        kill_grace_seconds=0,
+    )
+    process = FakeProcess(alive=True)
+    worker._process = process
+    try:
+        worker._terminate_with_fallback()
+        assert process.terminated
+        assert process.killed
+    finally:
+        worker.close()
+
+
+def test_unresponsive_spawned_process_is_stopped_after_cancel_deadline(tmp_path):
+    worker = ApplicationWorker(
+        ApplicationRunRequest(case=small_case(), output_directory=tmp_path / "hang"),
+        cancellation_grace_seconds=0.1,
+        termination_grace_seconds=0.2,
+        kill_grace_seconds=0.2,
+    )
+    worker._process = worker._context.Process(target=time.sleep, args=(30,))
+    worker.start()
+    try:
+        worker.request_cancel()
+        _, terminal = receive_terminal(worker, timeout=5)
+    finally:
+        worker.close()
+
+    assert terminal.kind == "interrupted"
+    assert terminal.error is not None
+    assert terminal.error.code == "worker_terminated"
+    assert not worker.is_alive
+
+
+def test_forced_worker_termination_marks_checkpoints_interrupted(tmp_path):
+    case = small_case()
+    output = tmp_path / "partial"
+    worker = ApplicationWorker(
+        ApplicationRunRequest(case=case, output_directory=output),
+        cancellation_grace_seconds=0,
+        termination_grace_seconds=0,
+        kill_grace_seconds=0,
+    )
+    output.mkdir()
+    (output / "state_000.npz").write_bytes(b"checkpoint only")
+    (output / "summary.json").write_text(
+        json.dumps({"status": "running", "case": asdict(case), "iterations": []})
+    )
+    worker._process = FakeProcess(alive=True)
+    worker._started = True
+    try:
+        worker.cancel()
+        _, terminal = receive_terminal(worker)
+    finally:
+        worker.close()
+
+    report = json.loads((output / "summary.json").read_text())
+    assert terminal.kind == "interrupted"
+    assert report["status"] == "interrupted"
+    assert "state_sha256" not in report
+    assert not (output / "solution.npz").exists()
+    assert "checkpoints, not accepted roots" in (output / "report.md").read_text()
+
+
+def test_worker_recovers_final_cancelled_report_when_event_is_lost(tmp_path):
+    case = small_case()
+    output = tmp_path / "cancelled-before-exit"
+    worker = ApplicationWorker(
+        ApplicationRunRequest(case=case, output_directory=output)
+    )
+    output.mkdir()
+    (output / "summary.json").write_text(
+        json.dumps(
+            {
+                "status": "cancelled",
+                "case": asdict(case),
+                "failure_reason": "cancelled at a safe boundary",
+                "cancellation": {"safe_boundary": "newton_state_observer"},
+            }
+        )
+    )
+    worker._process = FakeProcess(alive=False, exitcode=1)
+    worker._started = True
+    worker.request_cancel()
+    try:
+        terminal = worker.poll_event(timeout=0)
+    finally:
+        worker.close()
+
+    assert terminal is not None
+    assert terminal.kind == "cancelled"
+    assert terminal.result is not None
+    assert not terminal.result.accepted
+    assert terminal.result.status == "cancelled"
+    assert json.loads((output / "summary.json").read_text())["status"] == "cancelled"
+
+
+def test_worker_recovers_and_preserves_a_valid_accepted_root(tmp_path):
+    case = small_case()
+    output = tmp_path / "accepted-before-exit"
+    worker = ApplicationWorker(
+        ApplicationRunRequest(case=case, output_directory=output, plots=False)
+    )
+    report = run_case(case, output, plots=False)
+    assert report["status"] == "accepted_numerical_root"
+    worker._process = FakeProcess(alive=False, exitcode=1)
+    worker._started = True
+    try:
+        terminal = worker.poll_event(timeout=0)
+    finally:
+        worker.close()
+
+    assert terminal is not None
+    assert terminal.kind == "completed"
+    assert terminal.result is not None
+    assert terminal.result.accepted
+    assert terminal.result.independent_audit["numerically_accepted"]
+    assert (
+        terminal.result.report["worker_recovery"]["status"]
+        == "accepted_root_requalified_after_worker_exit"
+    )
+    assert terminal.result.report_path.is_file()
+
+
+def test_worker_requalifies_solution_saved_before_summary_commit(tmp_path):
+    case = small_case()
+    output = tmp_path / "accepted-before-summary-commit"
+    worker = ApplicationWorker(
+        ApplicationRunRequest(case=case, output_directory=output, plots=False)
+    )
+    report = run_case(case, output, plots=False)
+    assert report["status"] == "accepted_numerical_root"
+    report["status"] = "running"
+    for field in (
+        "state_sha256",
+        "independent_audit",
+        "history",
+        "history_audit",
+        "run_summary_figure",
+    ):
+        report.pop(field, None)
+    (output / "summary.json").write_text(json.dumps(report))
+    worker._process = FakeProcess(alive=False, exitcode=1)
+    worker._started = True
+    try:
+        terminal = worker.poll_event(timeout=0)
+    finally:
+        worker.close()
+
+    assert terminal is not None
+    assert terminal.kind == "completed"
+    assert terminal.result is not None
+    assert terminal.result.accepted
+    assert (
+        terminal.result.report["worker_recovery"]["status"]
+        == "accepted_root_requalified_from_solution_archive"
+    )
+    assert not terminal.result.report["worker_recovery"]["history_audit_available"]
+    assert terminal.result.report["state_sha256"] == digest(output / "solution.npz")

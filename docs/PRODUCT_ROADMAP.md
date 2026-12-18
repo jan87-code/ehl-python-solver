@@ -128,8 +128,30 @@ remain in their legacy formats; `schema_version=1` is currently present on
 the preflight and result models only. This service is point-contact CPU-only:
 finite-roller preflight, execution, qualification and postprocessing remain
 separate.
-There is no isolated worker or safe cancellation contract, and the GUI,
-portable result reader and migration workflow remain unimplemented.
+
+`ehl_solver.application_worker.ApplicationWorker` wraps this service in a
+spawned process and emits typed progress, completion, cancellation and error
+events. Cancellation is cooperative before setup or between Newton states,
+after a checkpoint is written and before the next convergence/correction
+work. `request_cancel()` is nonblocking for event-loop callers; regular
+`poll_event()` calls enforce the deadline, while `cancel()` provides a
+blocking wait. The default wait is bounded to 30 seconds; an unresponsive
+worker is terminated, then killed after bounded 3-second waits. A forcibly
+stopped run is re-audited before any existing accepted root is preserved.
+Finalized `cancelled`/`rejected` reports retain those statuses; other
+incomplete runs are marked `interrupted`, and checkpoints are never accepted
+roots. If the final solution archive reached disk before its accepted summary
+was committed, recovery reconstructs and independently audits it before
+writing a new checksum; it explicitly records when full history auditing or
+postprocessing had not completed.
+The existing `ehl-run` CLI remains synchronous for compatibility; new
+frontends can use the worker API.
+
+Worker isolation and cancellation are qualified only for the tested small CPU
+point-contact workflow. Cancellation is not polled inside a linear/Krylov
+solve, so it may wait until the current Newton state boundary or the fallback
+deadline. Finite-roller execution, the GUI, portable result reader and
+migration workflow remain unimplemented.
 
 ## R3 — GUI
 

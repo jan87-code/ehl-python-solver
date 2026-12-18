@@ -149,15 +149,32 @@ blockers, progress-callback errors, numerical rejection and the CLI failure
 adapter. No EHL physics, numerical tolerance or acceptance gate changed, and
 no large solve was launched.
 
-The application/CLI regression set passed 28 tests; full `pytest -q` passed
-1121 tests with one skip and three existing PyTorch warnings. Ruff passed for
-the repository excluding the unrelated untracked `.kilo` directory; full
-`ruff check .` reports its pre-existing E501.
+`ehl_solver.application_worker.ApplicationWorker` now runs this same service
+in a spawned process and returns typed progress, completion, cancellation,
+interruption and error events. It cooperatively cancels before setup or at
+the state-observer boundary between Newton iterations. If the worker does
+not stop within the 30-second grace period, terminate and kill fallbacks each
+have a bounded 3-second wait. GUI/event-loop clients use nonblocking
+`request_cancel()` and continue polling; `cancel()` is the blocking equivalent.
+Interrupted artifacts retain checkpoints but lose accepted-root hashes/audits;
+an accepted summary is checksum-verified and independently CPU re-audited.
+If the worker exits between saving the final solution archive and committing
+its summary, recovery independently audits the archive before writing a
+recovery checksum, and records missing history/postprocessing evidence.
+Finalized cancelled/rejected summaries remain distinguishable if a terminal
+event is lost. The legacy CLI remains synchronous and unchanged.
 
-This is a point-contact CPU service only. Finite-roller execution remains
-separate; worker isolation, safe cancellation, a portable saved-result reader,
-versioned on-disk schemas and the GUI remain open. Accordingly, the full R2
-application/data contract and V1 readiness are still blocked.
+The worker's tested envelope is the inexpensive 50 N `(ny,nx)=(33,33)` CPU
+case. Cancellation is not polled within an active Krylov solve. The focused
+application/CLI/worker regression set passed 16 tests. Full `pytest -q`
+passed 1132 tests with one skip and three existing PyTorch warnings;
+`ruff check . --exclude .kilo` passed. Unrestricted `ruff check .` reports
+the pre-existing E501 in the unrelated, untracked `.kilo` tree.
+
+This remains a point-contact CPU service only. Finite-roller execution,
+portable saved-result reading, versioned on-disk schemas and the GUI remain
+open. Accordingly, the full R2 application/data contract and V1 readiness are
+still blocked.
 
 ## Shared contact geometry and dry-contact foundation (2026-11-19)
 

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -82,6 +83,48 @@ def test_solver_rejection_is_a_result_not_an_accepted_root(tmp_path, monkeypatch
     assert result.solution_path is None
     assert result.independent_audit is None
     assert "Newton failed before a valid root" in result.report["failure_reason"]
+
+
+def test_cooperative_cancellation_at_observer_keeps_checkpoint_unaccepted(tmp_path):
+    checks = 0
+
+    def cancel_after_initial_state():
+        nonlocal checks
+        checks += 1
+        return checks >= 2
+
+    output = tmp_path / "cancelled"
+    result = run_application(
+        ApplicationRunRequest(case=small_case(), output_directory=output, plots=False),
+        cancellation_requested=cancel_after_initial_state,
+    )
+
+    assert result.status == "cancelled"
+    assert not result.accepted
+    assert result.solution_path is None
+    assert result.report["cancellation"]["safe_boundary"] == "newton_state_observer"
+    assert result.report["cancellation"]["last_checkpoint_iteration"] == 0
+    assert (output / "state_000.npz").is_file()
+    assert json.loads(result.summary_path.read_text())["status"] == "cancelled"
+    with pytest.raises(ValueError, match="accepted numerical root"):
+        application.load_run(output)
+
+
+def test_accepted_root_is_committed_before_run_summary_postprocessing(tmp_path, monkeypatch):
+    output = tmp_path / "postprocessing-failure"
+
+    def fail_summary(*_args, **_kwargs):
+        raise OSError("summary writer interrupted")
+
+    monkeypatch.setattr(application, "write_run_summary", fail_summary)
+    with pytest.raises(OSError, match="summary writer interrupted"):
+        application.run_case(small_case(), output, plots=False)
+
+    saved_report = json.loads((output / "summary.json").read_text())
+    assert saved_report["status"] == "accepted_numerical_root"
+    assert saved_report["independent_audit"]["numerically_accepted"]
+    case, root, _ = application.load_run(output)
+    assert application.audit_root(case, root)["numerically_accepted"]
 
 
 def test_shared_workflow_runs_existing_50n_case_and_reports_acceptance(tmp_path):

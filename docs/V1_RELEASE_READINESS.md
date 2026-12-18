@@ -31,7 +31,7 @@ application/data contract remains incomplete.
 | Finite-roller stationary EHL, prescribed tilt | Yes, bounded half-space research path | Specific 100 N states and refinement checks below; 65x129 provenance and reporting paths separately qualified | No general roller/tilt range, finite-body compliance, resolved spike or experimental validation. Outside V1 scope. |
 | Finite-roller force/moment control | Yes, including opt-in globalization experiments | Three discrete moment targets at 769x577, CPU-audited | Intermediate root and nested continuation unresolved and memory-gated; no general moment envelope. |
 | GPU | Optional signed full-film NVIDIA path; hybrid CUDA JFO with CPU residual/audit and SuperLU in documented paths | Operator/solver parity for the cited cases and environments | Not a generally verified GPU-resident JFO solver; CPU is the reference. ROCm and broader platforms remain unqualified. |
-| GUI, shared application service, cancellation, portable cross-install bundles | Shared CPU service for circular point contact; CLI delegates to it | Accepted 50 N, 33x33 service run with independent CPU audit; finite-roller tools remain separate | GUI, safe cancellation, worker isolation, full geometry orchestration, versioned saved schemas and portable result reader are not established. |
+| GUI, shared application service, cancellation, portable cross-install bundles | Shared CPU point-contact service with spawn-based worker and bounded cancellation; legacy CLI remains synchronous | Accepted 50 N, 33x33 root plus worker completion, cancellation, interruption, recovery and error tests; finite-roller tools remain separate | GUI, geometry-wide orchestration, versioned saved schemas and portable result reader are not established. |
 | Transient, thermal, shear-thinning and general roughness EHL | Not supported as a validated product | None claimed | Outside V1; geometry composition alone is not a time-dependent solver. |
 
 ## Evidence-limited geometry envelope
@@ -139,9 +139,9 @@ GPU-install compatibility and release CI remain untested.
 The full suite passed 1116 tests with one skip and three PyTorch warnings;
 Ruff passed excluding the unrelated untracked `.kilo` E501.
 
-Validation in this worktree: `pytest -q` passed 1113 tests with one skip and
+Validation in this worktree: `pytest -q` passed 1132 tests with one skip and
 three PyTorch warnings. Full `ruff check .` reported a pre-existing E501 in
-the untracked `.kilo` tree; `ruff check . --exclude .kilo` passed.
+the unrelated, untracked `.kilo` tree; `ruff check . --exclude .kilo` passed.
 
 ## Release-blocking gates and next actions
 
@@ -153,11 +153,13 @@ the untracked `.kilo` tree; `ruff check . --exclude .kilo` passed.
    insufficient. The preliminary circular baseline remains frozen until the
    reopening conditions in [VALIDATION_REPORT.md](VALIDATION_REPORT.md) hold.
 2. **R2 — application/data contract:** extend the tested circular point-contact
-   service to the full versioned case/result contract, safe cancellation,
-   worker isolation, migration and genuinely portable results. The in-process
-   preflight and result models carry `schema_version=1`; request/progress/error
-   objects are typed but not individually versioned, and the legacy flat case
-   JSON and saved reports remain unversioned.
+   service to geometry-wide workflows, a full versioned case/result contract,
+   migration and genuinely portable results. Spawn isolation and bounded
+   cancellation are qualified only for the small CPU point-contact workflow;
+   cancellation is polled between Newton states, not inside a Krylov solve.
+   The in-process preflight and result models carry `schema_version=1`;
+   request/progress/error objects are typed but not individually versioned,
+   and the legacy flat case JSON and saved reports remain unversioned.
 3. **R3 — GUI:** implement and verify the planned shared-core desktop workflow,
    including units, run/cancel, saved results and CLI/GUI parity.
 4. **R4 — installation and user evidence (partially addressed):** the 0.1.0

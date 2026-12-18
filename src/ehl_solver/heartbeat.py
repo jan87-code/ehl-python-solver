@@ -78,7 +78,7 @@ class _CorrectionTiming:
 
 
 class SolverHeartbeat:
-    def __init__(self, path, *, interval_seconds=30.0, stream=None):
+    def __init__(self, path, *, interval_seconds=30.0, stream=None, metrics_provider=None):
         if (
             isinstance(interval_seconds, bool)
             or not isinstance(interval_seconds, (int, float))
@@ -86,9 +86,12 @@ class SolverHeartbeat:
             or interval_seconds <= 0
         ):
             raise ValueError("interval_seconds must be finite and positive")
+        if metrics_provider is not None and not callable(metrics_provider):
+            raise ValueError("metrics_provider must be callable or None")
         self.path = Path(path)
         self._file = self.path.open("a", encoding="utf-8", buffering=1)
         self._stream = sys.stdout if stream is None else stream
+        self._metrics_provider = metrics_provider
         self._interval = float(interval_seconds)
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -105,7 +108,13 @@ class SolverHeartbeat:
             target=self._run, name="ehl-solver-heartbeat", daemon=True
         )
         self._thread.start()
-        self.update(stage="run_start", emit=True)
+        try:
+            self.update(stage="run_start", emit=True)
+        except BaseException:
+            self._stop.set()
+            self._thread.join()
+            self._file.close()
+            raise
 
     def begin_correction(
         self, iteration, *, maximum_newton_iterations, maximum_gmres_iterations,
@@ -175,14 +184,18 @@ class SolverHeartbeat:
             self._correction_started = None
 
     def close(self, *, status="finished"):
-        if self._thread.is_alive():
-            with self._lock:
-                self._state["heartbeat_status"] = status
-                self._state["stage"] = "run_end"
-                self._emit_locked(time.perf_counter())
+        try:
+            if self._thread.is_alive():
+                with self._lock:
+                    self._state["heartbeat_status"] = status
+                    self._state["stage"] = "run_end"
+                    if self._state.get("gmres_true_residual_status") == "current":
+                        self._state["gmres_true_residual_status"] = "stale"
+                    self._emit_locked(time.perf_counter())
+        finally:
             self._stop.set()
             self._thread.join()
-        self._file.close()
+            self._file.close()
         self._raise_if_failed()
 
     def _run(self):
@@ -191,7 +204,7 @@ class SolverHeartbeat:
                 with self._lock:
                     if self._correction_started is not None:
                         self._emit_locked(time.perf_counter())
-            except OSError as exc:
+            except Exception as exc:
                 self._error = exc
                 self._stop.set()
 
@@ -259,6 +272,8 @@ class SolverHeartbeat:
             "stage_elapsed_seconds": stage_elapsed,
             **self._state,
         }
+        if self._metrics_provider is not None:
+            record.update(self._metrics_provider())
         if self._timing is not None:
             record.update(self._timing.snapshot(now))
         if stage in {

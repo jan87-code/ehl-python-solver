@@ -2,6 +2,7 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from ehl_solver import application
@@ -96,13 +97,16 @@ def test_solver_rejection_is_a_result_not_an_accepted_root(tmp_path, monkeypatch
         plots=False,
     )
 
-    result = run_application(request)
+    result = run_application(request, progress_callback=lambda _event: None)
 
     assert result.status == "rejected"
     assert not result.accepted
     assert result.solution_path is None
     assert result.independent_audit is None
     assert "Newton failed before a valid root" in result.report["failure_reason"]
+    saved = load_results(request.output_directory)
+    assert saved.classification != "accepted_root"
+    assert saved.diagnostic_history[-1]["heartbeat_status"] == "rejected"
 
 
 def test_shared_workflow_selects_noninteractive_plot_backend(tmp_path, monkeypatch):
@@ -144,9 +148,11 @@ def test_cooperative_cancellation_at_observer_keeps_checkpoint_unaccepted(tmp_pa
         return checks >= 2
 
     output = tmp_path / "cancelled"
+    events = []
     result = run_application(
         ApplicationRunRequest(case=small_case(), output_directory=output, plots=False),
         cancellation_requested=cancel_after_initial_state,
+        progress_callback=events.append,
     )
 
     assert result.status == "cancelled"
@@ -159,6 +165,8 @@ def test_cooperative_cancellation_at_observer_keeps_checkpoint_unaccepted(tmp_pa
     saved = load_results(output)
     assert saved.classification == "cancelled_run"
     assert saved.archive_role == "incomplete_checkpoint"
+    assert saved.diagnostic_history_status == "complete"
+    assert saved.diagnostic_history[-1]["heartbeat_status"] == "cancelled"
     from ehl_solver.gui import _saved_diagnostic_samples
 
     assert _saved_diagnostic_samples(saved.report)[0][0] == 0
@@ -204,6 +212,20 @@ def test_shared_workflow_runs_existing_50n_case_and_reports_acceptance(tmp_path)
     assert result.solution_path.is_file()
     saved = load_results(request.output_directory)
     assert saved.classification == "accepted_root"
+    assert saved.diagnostic_history_status == "complete"
+    records = saved.diagnostic_history
+    assert records[0]["stage"] == "run_start"
+    assert records[-1]["stage"] == "run_end"
+    assert any(r["stage"] == "correction_start" and r["nonlinear_residual_l2"] > 0 for r in records)
+    assert any(r["stage"] == "line_search_trial" for r in records)
+    assert any(
+        r["stage"] == "gmres_true_residual"
+        and r["gmres_true_residual_status"] == "current"
+        and r["gmres_true_residual_rhs_kind"] == r["gmres_rhs_kind"]
+        for r in records
+    )
+    live = [event.diagnostic for event in events if event.phase == "solver_diagnostic"]
+    assert [r["sequence"] for r in live] == sorted({r["sequence"] for r in live})
     assert saved.pressure_pa.shape == (result.case.ny, result.case.nx)
     assert "field_derived" in saved.engineering_metrics
     assert events[0].phase == "preflight"
@@ -226,3 +248,12 @@ def test_shared_workflow_runs_existing_50n_case_and_reports_acceptance(tmp_path)
         for event in events
         if event.phase == "solver_iteration"
     )
+    uninstrumented = run_application(
+        ApplicationRunRequest(
+            case=small_case(), output_directory=tmp_path / "reference", plots=False
+        )
+    )
+    reference = load_results(uninstrumented.output_directory)
+    assert uninstrumented.accepted
+    np.testing.assert_array_equal(saved.pressure_pa, reference.pressure_pa)
+    np.testing.assert_array_equal(saved.film_m, reference.film_m)

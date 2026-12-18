@@ -189,6 +189,38 @@ def test_gui_displays_live_audits_and_reports_invalid_order(tmp_path, monkeypatc
         app.processEvents()
 
 
+def test_gui_gmres_restart_freshness_and_invalid_events(monkeypatch):
+    app, qt = _qt_app(monkeypatch)
+    window = create_main_window(qt=qt)
+    try:
+        records = [
+            {"sequence": 1, "stage": "correction_start", "iteration": 0,
+             "nonlinear_residual_l2": 1.0},
+            {"sequence": 2, "stage": "gmres_true_residual", "gmres_rhs_kind": "a",
+             "gmres_true_residual_rhs_kind": "a", "gmres_true_residual_status": "current",
+             "gmres_true_relative_residual": 1e-10},
+            {"sequence": 3, "stage": "gmres_restart", "gmres_rhs_kind": "b",
+             "gmres_restart_count": 1, "gmres_residual_estimate": 1e-3,
+             "gmres_true_residual_rhs_kind": "a", "gmres_true_residual_status": "stale",
+             "gmres_true_relative_residual": 1e-10},
+        ]
+        for record in records:
+            window._handle_solver_diagnostic(record)
+        assert "stale, RHS=a" in window.diagnostic_status.text()
+        window._refresh_diagnostics()
+        labels = {line.get_label(): line for line in window.gmres_axes.lines}
+        assert list(labels["GMRES true relative residual"].get_xdata()) == [2]
+        assert list(labels["GMRES estimate (preconditioned)"].get_xdata()) == [3]
+        window._handle_solver_diagnostic({"sequence": 4, "stage": "gmres",
+                                          "gmres_residual_estimate": -1})
+        assert "Invalid diagnostics" in window.diagnostic_status.text()
+        window._handle_solver_diagnostic(records[-1])
+        assert "out-of-order" in window.diagnostic_status.text()
+    finally:
+        window.close()
+        app.processEvents()
+
+
 def test_workflow_runs_existing_preflight_before_starting_worker(tmp_path):
     instances = []
 
@@ -715,7 +747,8 @@ def test_gui_runs_the_qualified_small_cpu_case_and_opens_its_bundle(tmp_path, mo
         assert window._pressure_axes.get_title() == "Unfiltered pressure field"
         assert window._film_axes.get_title().startswith("Film-thickness field")
         assert window._diagnostic_samples
-        assert "GMRES, nonlinear L2" in window.diagnostic_status.text()
+        assert "diagnostic history: complete" in window.diagnostic_status.text()
+        assert any(r["stage"] == "gmres_true_residual" for r in window._solver_events)
         window._refresh_diagnostics()
         assert window.diagnostic_axes.get_yscale() == "log"
     finally:

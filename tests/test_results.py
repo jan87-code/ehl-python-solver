@@ -94,6 +94,53 @@ def test_manifested_archive_tampering_is_rejected(tmp_path):
         load_results(output)
 
 
+@pytest.mark.parametrize(
+    ("status", "tail", "expected"),
+    [
+        ("accepted_numerical_root", b"", "complete"),
+        ("interrupted", b'{"sequence":2', "truncated"),
+    ],
+)
+def test_diagnostic_journal_is_verified_and_interrupted_tail_is_recovered(
+    tmp_path, status, tail, expected
+):
+    output = tmp_path / "journal"
+    _write_bundle(output, status=status)
+    journal = output / "diagnostics.jsonl"
+    if status == "accepted_numerical_root":
+        tail = b'{"sequence":2,"stage":"run_end"}\n'
+    journal.write_bytes(b'{"sequence":1,"stage":"run_start"}\n' + tail)
+    write_result_manifest(output)
+    result = load_results(output)
+    assert result.diagnostic_history_status == expected
+    assert result.diagnostic_history[0] == {"sequence": 1, "stage": "run_start"}
+    journal.write_bytes(journal.read_bytes() + b"tamper")
+    with pytest.raises(ValueError, match="checksum or size mismatch"):
+        load_results(output)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b'{"sequence":2,"stage":"gmres"}\n',
+        b'{"sequence":1,"stage":"gmres","gmres_residual_estimate":-1}\n',
+        (b'{"sequence":1,"stage":"gmres_true_residual","gmres_true_residual_status":"current",'
+         b'"gmres_true_relative_residual":1e-10,"gmres_rhs_kind":"a",'
+         b'"gmres_true_residual_rhs_kind":"b"}\n'),
+        b'{"sequence":1,"stage":"gmres","value":1e400}\n',
+        b'{"sequence":1,"stage":"gmres"',
+        b'{"sequence":1,"stage":"gmres"}\nnot-json\n',
+    ],
+)
+def test_invalid_or_incomplete_accepted_diagnostic_journal_is_rejected(tmp_path, content):
+    output = tmp_path / "invalid-journal"
+    _write_bundle(output)
+    (output / "diagnostics.jsonl").write_bytes(content)
+    write_result_manifest(output)
+    with pytest.raises(ValueError, match="diagnostic"):
+        load_results(output)
+
+
 def test_missing_required_array_is_rejected_even_with_updated_archive_hash(tmp_path):
     output = tmp_path / "missing-field"
     _write_bundle(output)

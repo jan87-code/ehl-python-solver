@@ -16,6 +16,7 @@ import numpy as np
 import scipy
 
 from ehl_solver.elasticity import fft_workspace_estimate
+from ehl_solver.heartbeat import SolverHeartbeat
 from ehl_solver.property_coupled import PropertyCoupledSolution
 from ehl_solver.property_load_newton import (
     PropertyLoadNewtonError,
@@ -31,6 +32,7 @@ from ehl_solver.prototype import (
     hertz_guess,
     transfer_guess,
 )
+from ehl_solver.resource_monitor import available_physical_memory_bytes, process_working_set_bytes
 from ehl_solver.results import write_result_manifest
 from ehl_solver.visualization import write_run_summary
 
@@ -69,7 +71,7 @@ class CasePreflight:
 
 @dataclass(frozen=True)
 class ApplicationProgress:
-    phase: Literal["preflight", "solver_iteration", "finished"]
+    phase: Literal["preflight", "solver_iteration", "solver_diagnostic", "finished"]
     status: str
     iteration: int | None
     maximum_iterations: int
@@ -79,6 +81,7 @@ class ApplicationProgress:
     mass_audit: Mapping[str, float] | None = None
     relative_force_error: float | None = None
     elapsed_seconds: float | None = None
+    diagnostic: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -401,6 +404,37 @@ def clean_json(value):
     return value
 
 
+class _HeartbeatProgressStream:
+    def __init__(self, callback, maximum_iterations):
+        self.callback = callback
+        self.maximum_iterations = maximum_iterations
+        self.last_gmres_event = 0.0
+
+    def write(self, text):
+        if not text.startswith("HEARTBEAT "):
+            return len(text)
+        record = json.loads(text[len("HEARTBEAT "):])
+        now = time.monotonic()
+        if record["stage"] == "gmres" and now - self.last_gmres_event < 0.25:
+            return len(text)
+        if record["stage"] == "gmres":
+            self.last_gmres_event = now
+        _emit_progress(
+            self.callback,
+            ApplicationProgress(
+                phase="solver_diagnostic",
+                status="running",
+                iteration=record.get("iteration"),
+                maximum_iterations=self.maximum_iterations,
+                diagnostic=record,
+            ),
+        )
+        return len(text)
+
+    def flush(self):
+        pass
+
+
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -673,18 +707,85 @@ def run_case(
             )
 
     write()
-    try:
-        root = _solve_property_load_state(
-            system,
-            state,
-            maximum_iterations,
-            10,
-            1e-10,
-            True,
-            active_lookahead=True,
-            content_bound_pivots=True,
-            state_observer=observe,
+    memory_sample_at = 0.0
+    memory_sample = {}
+
+    def sample_memory():
+        nonlocal memory_sample_at
+        now = time.monotonic()
+        if now - memory_sample_at >= 2.0:
+            for name, measure in (
+                ("process_rss_bytes", process_working_set_bytes),
+                ("available_ram_bytes", available_physical_memory_bytes),
+            ):
+                try:
+                    memory_sample[name] = measure()
+                    memory_sample[f"{name}_error"] = None
+                except (OSError, RuntimeError, ValueError) as exc:
+                    memory_sample[name] = None
+                    memory_sample[f"{name}_error"] = str(exc)
+            memory_sample["memory_sample_unix_seconds"] = time.time()
+            memory_sample_at = now
+        return memory_sample
+
+    heartbeat = (
+        SolverHeartbeat(
+            directory / "diagnostics.jsonl",
+            interval_seconds=2.0,
+            stream=_HeartbeatProgressStream(progress_callback, maximum_iterations),
+            metrics_provider=sample_memory,
         )
+        if progress_callback is not None
+        else None
+    )
+    true_residual_available = False
+
+    def diagnostic_observer(*, stage, iteration, **metrics):
+        nonlocal true_residual_available
+        if stage == "correction_start":
+            true_residual_available = False
+            heartbeat.begin_correction(
+                iteration, maximum_newton_iterations=maximum_iterations,
+                maximum_gmres_iterations=600,
+            )
+        metrics.pop("emit", None)
+        if stage == "gmres_true_residual":
+            true_residual_available = metrics.get("gmres_true_relative_residual") is not None
+        if stage not in {"gmres_start", "gmres", "gmres_restart", "gmres_true_residual"}:
+            metrics["gmres_true_residual_status"] = (
+                "stale" if true_residual_available else "not_computed"
+            )
+        if stage == "correction_complete":
+            heartbeat.end_correction(iteration, **metrics)
+        else:
+            heartbeat.update(stage=stage, iteration=iteration, emit=True, **metrics)
+
+    heartbeat_status = "interrupted"
+    try:
+        try:
+            root = _solve_property_load_state(
+                system,
+                state,
+                maximum_iterations,
+                10,
+                1e-10,
+                True,
+                active_lookahead=True,
+                content_bound_pivots=True,
+                state_observer=observe,
+                diagnostic_observer=diagnostic_observer if heartbeat else None,
+            )
+            heartbeat_status = "finished"
+        except PropertyLoadNewtonError:
+            heartbeat_status = "rejected"
+            raise
+        except PropertyStateObserverError as exc:
+            if isinstance(exc.__cause__, _CancellationRequested):
+                heartbeat_status = "cancelled"
+            raise
+        finally:
+            if heartbeat is not None:
+                heartbeat.close(status=heartbeat_status)
         report["status"] = "accepted_numerical_root"
         history = root.solution.history
     except PropertyLoadNewtonError as exc:

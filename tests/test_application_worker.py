@@ -173,6 +173,9 @@ def test_forced_worker_termination_marks_checkpoints_interrupted(tmp_path):
     (output / "summary.json").write_text(
         json.dumps({"status": "running", "case": asdict(case), "iterations": []})
     )
+    (output / "diagnostics.jsonl").write_bytes(
+        b'{"sequence":1,"stage":"run_start"}\n{"sequence":2'
+    )
     worker._process = FakeProcess(alive=True)
     worker._started = True
     try:
@@ -190,6 +193,8 @@ def test_forced_worker_termination_marks_checkpoints_interrupted(tmp_path):
     result = load_results(output)
     assert result.classification == "interrupted_run"
     assert result.archive_role is None
+    assert result.diagnostic_history_status == "truncated"
+    assert result.diagnostic_history[0]["stage"] == "run_start"
 
 
 def test_worker_recovers_final_cancelled_report_when_event_is_lost(tmp_path):

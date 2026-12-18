@@ -266,19 +266,32 @@ offscreen CI job checks the installed GUI/worker path without implying Linux
 desktop support. The optional GUI dependency does not affect CPU-only
 installation; see [INSTALLATION.md](INSTALLATION.md).
 
-The **Convergence (partial)** tab displays the existing dimensionless local
+The **Convergence** tab displays the existing dimensionless local
 and global mass-balance, JFO complementarity and relative-force diagnostics at
-Newton state boundaries, with their current gates. Live plots refresh at most
-four times per second. Exact zero values appear in the text but cannot be
-shown on logarithmic axes; missing or invalid values are identified explicitly.
-Opening a saved result replays any Newton-state audits already present in its
-verified report, including cancelled or interrupted runs where available.
+Newton state boundaries, with their current gates. It also shows the composite
+nonlinear L2 at the start of each correction (there is no separate L2 gate),
+GMRES iteration/restart and RHS, line-search decisions, correction elapsed
+time, process RSS and host available RAM. Memory is sampled at most every two
+seconds; the sample timestamp makes older values identifiable. The GMRES
+estimate is left-preconditioned and normalized by the unpreconditioned RHS;
+it is not directly comparable to the independent true relative residual.
+The true residual is independently recomputed **after each RHS solve**, not
+during GMRES. Its RHS and current/stale status are displayed; only current
+values are plotted against the unchanged `5e-9` true-residual gate. Newton
+convergence, linear-solve convergence and final independent root acceptance
+are distinct.
 
-This is not yet a complete live diagnostics feature: nonlinear residual L2,
-live GMRES true residuals and restart/line-search events, memory usage and
-complete correction histories are not streamed or preserved by this view.
-An accepted Newton state is not the same as final independently audited root
-acceptance. This partial tab is not qualified for the full requested workflow.
+Live GMRES updates and plot redraws are throttled to at most four per second.
+Exact zero values cannot appear on logarithmic axes; missing or invalid
+values are identified explicitly. Worker runs retain observed events in a
+checksummed `diagnostics.jsonl` journal alongside the saved result, including
+nonlinear failures and cancellation. The reader shows the most recent 20,000
+records without modifying the complete journal. A forcibly terminated worker
+may leave a partial last record, which is discarded and explicitly labeled
+truncated; events that were never written cannot be recovered. A run
+interrupted before journal creation has no history. Older bundles explicitly
+show unavailable telemetry, while verified saved Newton-state audits remain
+available. These diagnostics do not imply physical validation.
 
 ## Reproduce the Ciulli saved-field diagnostics
 

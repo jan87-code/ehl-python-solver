@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import math
 import sys
+from collections import deque
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable, Mapping
@@ -23,8 +24,12 @@ from ehl_solver.application_worker import (
 )
 from ehl_solver.property_load_newton import FORCE_RELATIVE_GATE
 from ehl_solver.property_reynolds import JFO_COMPLEMENTARITY_GATE, MASS_BALANCE_GATE
-from ehl_solver.prototype import DEFAULT_MAXIMUM_PHYSICAL_NODES, PointContactCase
-from ehl_solver.results import SavedResult, load_results
+from ehl_solver.prototype import (
+    DEFAULT_MAXIMUM_PHYSICAL_NODES,
+    TRUE_LINEAR_RESIDUAL_GATE,
+    PointContactCase,
+)
+from ehl_solver.results import SavedResult, load_results, validate_diagnostic_record
 
 _CASE_FIELDS = (
     ("load_n", "Load [N]", float),
@@ -161,6 +166,18 @@ def describe_worker_event(event: ApplicationWorkerEvent) -> str:
             if progress.central_film_m is not None:
                 details.append(f"central film {progress.central_film_m:.6g} m")
             return " | ".join(details)
+        if progress.phase == "solver_diagnostic" and progress.diagnostic is not None:
+            data = progress.diagnostic
+            stage = str(data.get("stage", "unavailable"))
+            if stage in {"line_search_trial", "line_search_revision", "line_search_selection"}:
+                return (
+                    f"{stage}: alpha={data.get('alpha', 'unavailable')}, "
+                    f"accepted={data.get('accepted', 'unavailable')}, "
+                    f"reason={data.get('reason', 'unavailable')}"
+                )
+            if stage in {"linear_rejected", "correction_failed"}:
+                return f"{stage}: {data.get('reason', 'unavailable')}"
+            return f"Newton {data.get('iteration', 'unavailable')} | {stage}"
         return f"{progress.phase}: {progress.status}"
     if event.kind == "error" and event.error is not None:
         return f"Worker error [{event.error.code}]: {event.error.message}"
@@ -226,6 +243,44 @@ def _describe_diagnostic_sample(sample):
     return "; ".join(
         f"{label}: {'unavailable' if value is None else f'{value:.3e}'}"
         for label, value in values.items()
+    )
+
+
+def describe_solver_diagnostic(data):
+    def field(name):
+        value = data.get(name)
+        if value is None:
+            return "unavailable"
+        if isinstance(value, float):
+            return f"{value:.4g}" if math.isfinite(value) else "invalid"
+        return str(value)
+
+    stage = data.get("stage", "unavailable")
+    true_status = data.get("gmres_true_residual_status", "not_computed")
+    if data.get("gmres_true_relative_residual") is None:
+        true_status = "not_computed"
+    estimate_status = "current" if stage in {"gmres", "gmres_restart"} else "stale/unavailable"
+    search = ""
+    if stage in {"line_search_trial", "line_search_revision", "line_search_selection"}:
+        search = (
+            f"; step={field('alpha')}, accepted={field('accepted')}, "
+            f"reason={field('reason')}"
+        )
+    elif stage == "correction_complete":
+        search = f"; final step={field('alpha')}, accepted={field('accepted')}"
+    return (
+        f"CPU | phase={stage} | Newton={field('iteration')} | model={field('recovery')} | "
+        f"GMRES iteration={field('gmres_solve_iteration')}, "
+        f"restart={field('gmres_restart_count')}, RHS={field('gmres_rhs_kind')} | "
+        f"estimated (left-preconditioned)={field('gmres_residual_estimate')} "
+        f"({estimate_status}) | "
+        f"true relative={field('gmres_true_relative_residual')} "
+        f"({true_status}, RHS={field('gmres_true_residual_rhs_kind')}) | "
+        f"nonlinear L2={field('nonlinear_residual_l2')} (correction-start sample; no gate) | "
+        f"correction elapsed={field('correction_elapsed_seconds')} s | "
+        f"process RSS={field('process_rss_bytes')} bytes; "
+        f"available RAM={field('available_ram_bytes')} bytes "
+        f"(sample Unix time={field('memory_sample_unix_seconds')}){search}"
     )
 
 
@@ -336,6 +391,8 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             self._pressure_axes = None
             self._film_axes = None
             self._diagnostic_samples = []
+            self._solver_events = deque(maxlen=20000)
+            self._solver_event_status = "unavailable"
             self._diagnostics_dirty = False
             self.setWindowTitle("EHL Solver - CPU Point Contact")
             self.resize(1100, 800)
@@ -444,15 +501,15 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             diagnostics = QtWidgets.QWidget()
             diagnostic_layout = QtWidgets.QVBoxLayout(diagnostics)
             self.diagnostic_status = QtWidgets.QLabel(
-                "No Newton diagnostics available. GMRES and nonlinear L2 are not streamed."
+                "No solver diagnostics available yet."
             )
             self.diagnostic_status.setWordWrap(True)
             diagnostic_layout.addWidget(self.diagnostic_status)
-            self.diagnostic_figure = Figure(figsize=(7, 3))
-            self.diagnostic_axes = self.diagnostic_figure.subplots()
+            self.diagnostic_figure = Figure(figsize=(7, 4))
+            self.diagnostic_axes, self.gmres_axes = self.diagnostic_figure.subplots(2, 1)
             self.diagnostic_canvas = FigureCanvasQTAgg(self.diagnostic_figure)
             diagnostic_layout.addWidget(self.diagnostic_canvas, 1)
-            tabs.addTab(diagnostics, "Convergence (partial)")
+            tabs.addTab(diagnostics, "Convergence")
             root_layout.addWidget(tabs, 1)
             self.setCentralWidget(central)
 
@@ -470,6 +527,19 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
                 ]
                 if points:
                     axes.semilogy([p[0] for p in points], [p[1] for p in points], label=label)
+            nonlinear = [
+                (r["iteration"], r["nonlinear_residual_l2"])
+                for r in self._solver_events
+                if r.get("stage") == "correction_start"
+                and isinstance(r.get("iteration"), int)
+                and isinstance(r.get("nonlinear_residual_l2"), (int, float))
+                and r["nonlinear_residual_l2"] > 0
+            ]
+            if nonlinear:
+                axes.semilogy(
+                    [p[0] for p in nonlinear], [p[1] for p in nonlinear],
+                    label="nonlinear L2 (no gate)",
+                )
             axes.axhline(
                 MASS_BALANCE_GATE, color="grey", linestyle="--",
                 label=f"mass gate {MASS_BALANCE_GATE:.0e}",
@@ -486,6 +556,36 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             axes.set_xlabel("Newton state")
             axes.set_ylabel("Dimensionless diagnostic")
             axes.legend(fontsize="small")
+            linear = self.gmres_axes
+            linear.clear()
+            for label, field, stages in (
+                ("GMRES estimate (preconditioned)", "gmres_residual_estimate",
+                 {"gmres", "gmres_restart"}),
+                ("GMRES true relative residual", "gmres_true_relative_residual",
+                 {"gmres_true_residual"}),
+            ):
+                points = [
+                    (r["sequence"], r[field]) for r in self._solver_events
+                    if r.get("stage") in stages
+                    and (field != "gmres_true_relative_residual"
+                         or r.get("gmres_true_residual_status") == "current")
+                    and isinstance(r.get("sequence"), int)
+                    and isinstance(r.get(field), (int, float))
+                    and math.isfinite(r[field]) and r[field] > 0
+                ]
+                if points:
+                    linear.semilogy(
+                        [p[0] for p in points], [p[1] for p in points],
+                        marker=".", linestyle="None", label=label,
+                    )
+            linear.axhline(
+                TRUE_LINEAR_RESIDUAL_GATE, color="black", linestyle=":",
+                label=f"true residual gate {TRUE_LINEAR_RESIDUAL_GATE:.0e}",
+            )
+            linear.set_yscale("log")
+            linear.set_xlabel("Diagnostic event sequence (all RHS)")
+            linear.set_ylabel("Linear residual (different scalings)")
+            linear.legend(fontsize="small")
             self.diagnostic_figure.tight_layout()
             self.diagnostic_canvas.draw_idle()
 
@@ -580,6 +680,8 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
                 return
             worker = self.workflow.worker
             self._diagnostic_samples = []
+            self._solver_events.clear()
+            self._solver_event_status = "live"
             self._diagnostics_dirty = True
             self._terminal_event_received = False
             self.run_button.setEnabled(False)
@@ -601,11 +703,30 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             except Exception as exc:
                 self._show_error(f"Unable to request cancellation: {exc}")
 
+        def _handle_solver_diagnostic(self, data):
+            try:
+                validate_diagnostic_record(data)
+                if self._solver_events and data["sequence"] <= self._solver_events[-1]["sequence"]:
+                    raise ValueError("out-of-order solver diagnostics")
+            except ValueError as exc:
+                self.diagnostic_status.setText(f"Invalid diagnostics: {exc}")
+                return
+            if len(self._solver_events) == self._solver_events.maxlen:
+                self._solver_event_status = "live windowed; complete journal saved"
+            self._solver_events.append(data)
+            self._diagnostics_dirty = True
+            self.diagnostic_status.setText(
+                f"{describe_solver_diagnostic(data)} | {self._solver_event_status}. "
+                "Only current independently checked true residuals are plotted."
+            )
+
         def _handle_worker_event(self, event: ApplicationWorkerEvent):
             message = describe_worker_event(event)
             self.event_log.appendPlainText(message)
             if event.kind == "progress" and event.progress is not None:
                 progress = event.progress
+                if progress.phase == "solver_diagnostic" and progress.diagnostic is not None:
+                    self._handle_solver_diagnostic(progress.diagnostic)
                 if progress.phase == "solver_iteration" and progress.mass_audit is not None:
                     try:
                         sample = _diagnostic_sample(
@@ -640,7 +761,7 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
                             f"Newton state {sample[0]}; CPU; elapsed "
                             f"{elapsed_text}. "
                             f"{_describe_diagnostic_sample(sample)}. "
-                            "GMRES, nonlinear L2 and RAM unavailable live; "
+                            "GMRES details are shown when available; "
                             "zero values are omitted from logarithmic plots."
                             f"{missing_text}"
                         )
@@ -724,6 +845,9 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
 
         def _display_result(self, result: SavedResult):
             self._result = result
+            self._solver_events.clear()
+            self._solver_events.extend(result.diagnostic_history)
+            self._solver_event_status = result.diagnostic_history_status
             try:
                 self._diagnostic_samples = _saved_diagnostic_samples(result.report)
                 latest = (
@@ -732,7 +856,14 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
                 )
                 self.diagnostic_status.setText(
                     f"Saved Newton states: {len(self._diagnostic_samples)}; "
-                    "GMRES, nonlinear L2, timing and RAM are not available in this view. "
+                    f"diagnostic history: {result.diagnostic_history_status} "
+                    f"({len(self._solver_events)} displayed records). "
+                    + (
+                        f"Latest: {describe_solver_diagnostic(self._solver_events[-1])}. "
+                        if self._solver_events else
+                        "GMRES, nonlinear L2, timing and RAM unavailable. "
+                    )
+                    +
                     f"Zero values are omitted from logarithmic plots.{latest}"
                 )
             except ValueError as exc:

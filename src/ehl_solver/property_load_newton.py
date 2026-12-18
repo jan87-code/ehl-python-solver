@@ -355,6 +355,7 @@ def _solve_property_load_state(
     lookahead_selection="best",
     content_bound_pivots=False,
     state_observer=None,
+    diagnostic_observer=None,
 ):
     """Shared Newton engine; callers distinguish audited roots from initial guesses.
 
@@ -367,6 +368,18 @@ def _solve_property_load_state(
     """
     if state_observer is not None and not callable(state_observer):
         raise ValueError("state_observer must be callable or None")
+    if diagnostic_observer is not None and not callable(diagnostic_observer):
+        raise ValueError("diagnostic_observer must be callable or None")
+
+    def notify(stage, **metrics):
+        if diagnostic_observer is not None:
+            try:
+                diagnostic_observer(stage=stage, **metrics)
+            except Exception as exc:
+                raise PropertyStateObserverError(
+                    f"diagnostic observer failed during {stage}"
+                ) from exc
+
     if lookahead_selection not in ("best", "legacy"):
         raise ValueError("lookahead_selection must be best or legacy")
     resolved_lookahead = active_lookahead and lookahead_selection == "best"
@@ -400,6 +413,11 @@ def _solve_property_load_state(
                 raise RuntimeError("load Newton correction budget exhausted")
             residual = system.residual(z)
             merit = float(residual @ residual / (2 * system.size))
+            if diagnostic_observer is not None:
+                notify(
+                    "correction_start", iteration=iteration,
+                    nonlinear_residual_l2=float(np.linalg.norm(residual)),
+                )
             record = {
                 "iteration": iteration,
                 "audit": s.audit,
@@ -419,6 +437,14 @@ def _solve_property_load_state(
                     break
                 seen.add(key)
                 view = system if recovery == 0 else system.correction_view(z, full)
+
+                def linear_progress(*, stage, _iteration=iteration, _recovery=recovery, **metrics):
+                    if stage in {
+                        "gmres_start", "gmres", "gmres_restart", "gmres_true_residual",
+                        "superlu_factorization", "correction_verification",
+                    }:
+                        notify(stage, iteration=_iteration, recovery=_recovery, **metrics)
+
                 try:
                     linear = solve_cavitating_correction(
                         view,
@@ -426,8 +452,13 @@ def _solve_property_load_state(
                         maximum_krylov_cycles=maximum_krylov_cycles,
                         gmres_restart=60,
                         schur_tolerance=schur_tolerance,
+                        progress_callback=linear_progress if diagnostic_observer else None,
                     )
                 except CavitatingLinearError as exc:
+                    notify(
+                        "linear_rejected", iteration=iteration, recovery=recovery,
+                        reason=str(exc),
+                    )
                     if state_observer is not None:
                         exc.diagnostics.update(
                             iteration=iteration, model=recovery,
@@ -545,7 +576,16 @@ def _solve_property_load_state(
                                     "deferred feasible Armijo step for active lookahead"
                                 )
                                 accepted = False
+                            notify(
+                                "line_search_trial", iteration=iteration, recovery=recovery,
+                                alpha=alpha, accepted=accepted,
+                                reason=model["trials"][-1]["reason"],
+                            )
                             break
+                        notify(
+                            "line_search_trial", iteration=iteration, recovery=recovery,
+                            alpha=alpha, accepted=False, reason=reason,
+                        )
                 if accepted:
                     break
                 # Try the proposed model; original merit governs every acceptance.
@@ -558,12 +598,32 @@ def _solve_property_load_state(
                     current = model["trials"][-1]
                     current["accepted"] = False
                     current["reason"] = "superseded by lower-merit verified lookahead backup"
+                    notify(
+                        "line_search_revision", iteration=iteration,
+                        recovery=model["recovery"], alpha=current["alpha"],
+                        accepted=False, reason=current["reason"],
+                    )
                 _, candidate, trial = backup
                 candidate["accepted"] = True
                 candidate["reason"] = "accepted safeguarded fallback after active lookahead"
                 accepted = True
+                notify(
+                    "line_search_selection", iteration=iteration,
+                    recovery=backup[0]["recovery"], alpha=candidate["alpha"],
+                    accepted=True, reason=candidate["reason"],
+                )
             if not accepted:
+                notify("correction_failed", iteration=iteration, reason="Armijo/recovery exhausted")
                 raise RuntimeError("all feasible Armijo/active recovery models exhausted")
+            if diagnostic_observer is not None:
+                selected = [
+                    (m, t) for m in record["models"] for t in m["trials"] if t["accepted"]
+                ]
+                notify(
+                    "correction_complete", iteration=iteration,
+                    recovery=selected[0][0]["recovery"], alpha=selected[0][1]["alpha"],
+                    accepted=True,
+                )
             z = trial
     except (RuntimeError, ValueError, FloatingPointError) as exc:
         diagnostics = getattr(exc, "diagnostics", {})

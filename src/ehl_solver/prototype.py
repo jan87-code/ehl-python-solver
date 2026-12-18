@@ -26,6 +26,7 @@ from ehl_solver.property_load_newton import FORCE_RELATIVE_GATE, PropertyLoadSys
 from ehl_solver.property_reynolds import admissible, mass_audit
 
 DEFAULT_MAXIMUM_PHYSICAL_NODES = 20000
+TRUE_LINEAR_RESIDUAL_GATE = 5e-9
 
 
 @dataclass(frozen=True)
@@ -340,7 +341,7 @@ def audit_history(history):
         for model in record["models"]:
             if (
                 not isfinite(model["linear_true_residual"])
-                or not 0 <= model["linear_true_residual"] <= 5e-9
+                or not 0 <= model["linear_true_residual"] <= TRUE_LINEAR_RESIDUAL_GATE
             ):
                 raise ValueError("Original true-linear-residual gate failed")
             maximum = max(maximum, model["linear_true_residual"])

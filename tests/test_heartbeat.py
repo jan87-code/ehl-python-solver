@@ -131,6 +131,43 @@ def test_heartbeat_includes_elapsed_superlu_time_during_active_call(tmp_path):
     assert active[-1]["current_superlu_operation_elapsed_seconds"] > 0
 
 
+def test_periodic_heartbeat_samples_provider_during_blocked_correction(tmp_path):
+    path = tmp_path / "heartbeat.jsonl"
+    values = iter(range(100))
+    heartbeat = SolverHeartbeat(
+        path, interval_seconds=0.01, stream=io.StringIO(),
+        metrics_provider=lambda: {"process_rss_bytes": next(values)},
+    )
+    heartbeat.begin_correction(0, maximum_newton_iterations=30, maximum_gmres_iterations=600)
+    time.sleep(0.04)
+    heartbeat.close()
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    samples = [r["process_rss_bytes"] for r in records if r["stage"] == "checkpoint"]
+    assert len(samples) >= 2
+    assert samples[-1] > samples[0]
+
+
+def test_periodic_callback_failure_is_reported_and_writer_closed(tmp_path):
+    class FailingStream(io.StringIO):
+        fail = False
+
+        def write(self, text):
+            if self.fail:
+                raise RuntimeError("progress transport failed")
+            return super().write(text)
+
+    stream = FailingStream()
+    heartbeat = SolverHeartbeat(tmp_path / "heartbeat.jsonl", interval_seconds=0.01, stream=stream)
+    heartbeat.begin_correction(0, maximum_newton_iterations=30, maximum_gmres_iterations=600)
+    stream.fail = True
+    deadline = time.monotonic() + 1
+    while heartbeat._thread.is_alive() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    with pytest.raises(OSError, match="heartbeat writer failed"):
+        heartbeat.close()
+    assert heartbeat._file.closed
+
+
 def test_cpu_timing_is_opt_in_for_shared_heartbeat(tmp_path):
     path = tmp_path / "heartbeat.jsonl"
     heartbeat = SolverHeartbeat(path, interval_seconds=1, stream=io.StringIO())

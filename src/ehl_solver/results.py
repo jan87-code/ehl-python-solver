@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, Mapping
@@ -46,6 +48,8 @@ class SavedResult:
     engineering_metrics: Mapping[str, Any]
     report: Mapping[str, Any]
     manifest: Mapping[str, Any] | None
+    diagnostic_history: tuple[Mapping[str, Any], ...] = ()
+    diagnostic_history_status: str = "unavailable"
 
 
 def _sha256_file(path: Path) -> str:
@@ -120,6 +124,8 @@ def _artifact_role(root: Path, path: Path, accepted: bool) -> str:
         return "solver_report"
     if relative == "report.md":
         return "human_report"
+    if relative == "diagnostics.jsonl":
+        return "solver_diagnostics"
     if relative == "solution.npz":
         return "accepted_root" if accepted else "unqualified_final_state"
     if _CHECKPOINT_RE.fullmatch(name):
@@ -495,6 +501,84 @@ def _derive_engineering_metrics(
     }
 
 
+def _reject_nonfinite_diagnostic(value):
+    raise ValueError(f"nonfinite diagnostic {value}")
+
+
+def validate_diagnostic_record(record):
+    if (
+        not isinstance(record, dict)
+        or type(record.get("sequence")) is not int
+        or record["sequence"] < 1
+        or not isinstance(record.get("stage"), str)
+        or not record["stage"]
+    ):
+        raise ValueError("invalid diagnostic journal sequence or stage")
+    for key, value in record.items():
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError(f"invalid diagnostic {key}")
+    for key in (
+        "run_elapsed_seconds", "correction_elapsed_seconds",
+        "nonlinear_residual_l2", "gmres_residual_estimate", "gmres_true_relative_residual",
+        "process_rss_bytes", "available_ram_bytes",
+    ):
+        value = record.get(key)
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value) or value < 0
+        ):
+            raise ValueError(f"invalid diagnostic {key}")
+    for key in ("iteration", "gmres_solve_iteration", "gmres_restart_count"):
+        value = record.get(key)
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError(f"invalid diagnostic {key}")
+    freshness = record.get("gmres_true_residual_status")
+    if freshness is not None and freshness not in {"current", "stale", "not_computed"}:
+        raise ValueError("invalid diagnostic true-residual freshness")
+    if freshness == "current" and record.get("gmres_true_relative_residual") is not None:
+        if (
+            record.get("stage") != "gmres_true_residual"
+            or not record.get("gmres_rhs_kind")
+            or record.get("gmres_rhs_kind") != record.get("gmres_true_residual_rhs_kind")
+        ):
+            raise ValueError("invalid diagnostic true-residual RHS identity")
+
+
+def _read_diagnostic_history(path: Path, *, interrupted: bool):
+    """Validate a checksummed journal; retain a bounded window without rewriting it."""
+    events = deque(maxlen=20000)
+    count = 0
+    truncated = False
+    with path.open("rb") as stream:
+        for line in stream:
+            if not line.endswith(b"\n"):
+                if interrupted:
+                    truncated = True
+                    break
+                raise ValueError("diagnostic journal has an incomplete final record")
+            try:
+                record = json.loads(line, parse_constant=_reject_nonfinite_diagnostic)
+            except (UnicodeDecodeError, ValueError) as exc:
+                raise ValueError("invalid diagnostic journal record") from exc
+            count += 1
+            validate_diagnostic_record(record)
+            if record["sequence"] != count:
+                raise ValueError("invalid diagnostic journal sequence or stage")
+            events.append(record)
+    ended = bool(events) and events[-1]["stage"] == "run_end"
+    if not interrupted and not ended:
+        raise ValueError("diagnostic journal has no final record")
+    if truncated:
+        status = "truncated"
+    elif interrupted and not ended:
+        status = "interrupted"
+    elif count > len(events):
+        status = "windowed"
+    else:
+        status = "complete"
+    return tuple(events), status
+
+
 def _load_manifest_result(root: Path, manifest: dict[str, Any]) -> SavedResult:
     _validate_manifest(manifest)
     verified = _verify_artifacts(root, manifest["artifacts"])
@@ -568,6 +652,16 @@ def _load_manifest_result(root: Path, manifest: dict[str, Any]) -> SavedResult:
     )
     if manifest["classification"] != expected_classification:
         raise ValueError("manifest classification conflicts with run status and artifacts")
+    history, history_status = (), "unavailable"
+    if "diagnostics.jsonl" in verified:
+        artifact = next(
+            item for item in manifest["artifacts"] if item["path"] == "diagnostics.jsonl"
+        )
+        if artifact["role"] != "solver_diagnostics":
+            raise ValueError("diagnostic journal has an invalid artifact role")
+        history, history_status = _read_diagnostic_history(
+            verified["diagnostics.jsonl"], interrupted=manifest["run_status"] == "interrupted"
+        )
     return SavedResult(
         directory=root,
         schema_version=RESULT_BUNDLE_VERSION,
@@ -587,6 +681,8 @@ def _load_manifest_result(root: Path, manifest: dict[str, Any]) -> SavedResult:
         engineering_metrics=metrics,
         report=report,
         manifest=manifest,
+        diagnostic_history=history,
+        diagnostic_history_status=history_status,
     )
 
 

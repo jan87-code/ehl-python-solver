@@ -24,6 +24,20 @@ refinement or physical-parameter tuning.
 
 ### Current release blockers
 
+The CPU GUI convergence view now records correction, GMRES, line-search and
+sampled-memory events in a checksummed worker journal. Independent true GMRES
+residuals are available only after each RHS solve; estimates have different
+scaling. Journal replay is bounded in the GUI, and forced termination can lose
+an incomplete last record. See [USER_GUIDE.md](USER_GUIDE.md) for limitations.
+The 50 N, 33x33 automated GUI/worker and saved-history tests are a limited
+local check, not large-grid overhead, desktop portability or physical-validation
+evidence. On Windows 11 / Python 3.12.9, the focused diagnostics, worker,
+results and Newton tests passed (77 tests); the full suite passed earlier in
+the same development run (1,184 passed, one skipped), before final focused
+journal-validation refinements. Instrumented and uninstrumented 50 N fields
+were identical. Repository-wide Ruff reports an existing error in the
+untracked `.kilo` directory; excluding that unrelated directory passes.
+
 The optional PySide6 desktop GUI now exercises the shared circular CPU
 point-contact workflow end to end on Windows 11 / CPython 3.12.9 with the
 inexpensive 50 N, 33x33 case, including a clean non-editable GUI-extra wheel

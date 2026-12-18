@@ -24,6 +24,13 @@ refinement or physical-parameter tuning.
 
 ### Current release blockers
 
+The user accepted the tested Windows evaluation GUI, including visualization
+and live diagnostics. All seven release CI jobs passed for `399f433`, not
+automatically for later commits. The limited preview remains blocked by
+unresolved ownership, project license, third-party and fixture distribution
+rights, and exact-final-candidate checks; see
+[RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md).
+
 The CPU GUI convergence view now records correction, GMRES, line-search and
 sampled-memory events in a checksummed worker journal. Independent true GMRES
 residuals are available only after each RHS solve; estimates have different

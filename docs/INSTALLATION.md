@@ -85,6 +85,12 @@ entry point, Qt platform resources, accepted version-1 result loading and
 pressure/film rendering, plus worker completion, cancellation, failure and
 cleanup.
 
+The user subsequently confirmed satisfactory testing of the updated local
+Windows GUI, including visualization and live diagnostics, using the
+evaluation wheel built from `399f433d0431aa141419f6a6798149b9b513d769`.
+This does not resolve distribution rights or qualify other desktop targets.
+The evaluation wheel is not a published release.
+
 The CPU wheel/sdist matrix remains the five-platform workflow documented
 below. A separate bounded GUI job installs the built wheel with `[gui]` in a
 fresh Ubuntu/Python 3.12 environment and runs Qt with `QT_QPA_PLATFORM=offscreen`.

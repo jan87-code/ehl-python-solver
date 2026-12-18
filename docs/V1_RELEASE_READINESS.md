@@ -5,6 +5,13 @@ notes and release checklist, see
 [RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md). Its narrower scope
 does not complete or supersede the V1 gates below.
 
+**Preview follow-up (2026-12-18):** the user accepted the local Windows GUI,
+including visualization and live diagnostics. All seven CPU release CI jobs
+passed for runtime commit `399f433d0431aa141419f6a6798149b9b513d769`.
+This is not CI for a later candidate. Project ownership, distribution terms,
+third-party obligations and bundled fixture rights remain unresolved, so the
+preview is not ready for final release approval.
+
 **Decision: blocked. Do not tag V1.** The capability and evidence assessment
 began at solver revision `c2ede009726256a1454f42d48926443c5c8fa445` on
 `develop`; the subsequent packaging milestone adds an installed audit command

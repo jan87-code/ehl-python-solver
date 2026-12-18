@@ -176,6 +176,10 @@ their separate format and are not reinterpreted as portable field bundles.
 
 ## R3 — GUI
 
+The user reported satisfactory personal testing of the updated local Windows
+evaluation GUI, including visualization and live diagnostics. This is
+acceptance of the tested workflow, not R3 completion or physical validation.
+
 A minimal PySide6 desktop interface is implemented behind the optional
 `gui` package extra and `ehl-gui` entry point. It is intentionally limited to
 the circular point-contact CPU path and reuses the shared application service,

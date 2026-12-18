@@ -1,13 +1,49 @@
 # Draft: v0.1.0 CPU research preview
 
-**Assessment, 2026-12-18: not yet ready to merge or tag.** This is a
-proposed limited research preview, not the physically validated V1 product.
-The scope and notes below are drafts for review; no release has been made.
-The first assessment covered
-`e5187edeb86818bb49783bb2c1bf5226213f1d7f`; the follow-up audit identifies
-its own starting revision below.
+**Assessment, 2026-12-18: not ready for final release approval.** The
+user accepted the local Windows GUI, and the assessed runtime commit passed
+all seven CI jobs. Distribution rights and ownership remain unresolved.
+This is a proposed limited research preview, not the physically validated V1
+product; no release has been made.
 
-## Release-gate audit, 2026-12-18
+## Current release-readiness report
+
+The assessed runtime and user-evaluation wheel were built from
+`399f433d0431aa141419f6a6798149b9b513d769` on `develop`. This report is
+committed separately: **the final candidate must be frozen explicitly and
+its own exact commit must pass CI**. A documentation-only descendant is not
+the same commit as the assessed runtime, even when its package contents are
+unchanged. Do not treat the parent run as a CI result for the descendant.
+
+| Requirement | Status | Evidence and remaining action |
+| --- | --- | --- |
+| Windows GUI user acceptance | **Pass, local scope** | The user reported satisfactory personal testing of the updated Windows evaluation GUI, including result visualization and live diagnostics. The installed GUI/worker also completed the inexpensive 50 N, 33x33 case and reopened its diagnostic history. This does not qualify other desktop platforms or physical predictions. |
+| CI at assessed runtime commit | **Pass, exact `399f433`** | [Run #16](https://github.com/jan87-code/ehl-python-solver/actions/runs/50314721526) completed successfully: build/source checks, Windows 3.11/3.12/3.13, Ubuntu 3.12 and macOS 3.12 wheel/sdist installs, and Ubuntu 3.12 offscreen GUI. All seven individual jobs succeeded. CI for any later candidate commit is a separate gate. |
+| Project ownership and license | **Blocker** | No tracked project license or ownership grant and no `License`, `License-Expression` or `License-File` metadata were found. Commit authorship and GUI acceptance do not establish ownership or permission to distribute. The rights holder must determine the applicable terms and authorize distribution. |
+| Dependencies and bundled assets | **Blocker** | Review the actual resolved dependency distributions and their native-library notices, especially PySide6/Qt and shiboken6. The sdist includes three numerical audit fixtures whose distribution rights are not established. The tracked checkout also contains a digitized reference CSV, an image, examples and documentation; they are outside the inspected wheel/sdist but require rights review if distributing the checkout or GitHub source archive. |
+| Candidate archives | **Pass for local build; final custody open** | A clean Git export of `399f433` built a wheel and sdist; the repository archive verifier passed. The wheel contains 90 files and the sdist 99 files, including only the three intended test fixtures. CPU dependencies, optional GUI/GPU extras, four entry points and Python `>=3.11` match the metadata. These local artifacts are not the hosted CI artifacts and are not licensed for distribution by this audit. |
+| Regression checks | **Pass, bounded** | Local Windows/Python 3.12 packaging, report-only audit, results and heartbeat tests passed (38). The earlier full suite passed 1,184 with one skip before the final targeted journal refinements; those refinements passed 77 focused tests. Full Ruff reports the pre-existing untracked `.kilo` E501; Ruff excluding that unrelated directory passes, while clean-checkout CI Ruff passed. No large solve was launched for this assessment. |
+| Scope, notes and approval | **Review required** | Scope and draft notes below remain limited to the CPU research preview. Retain the actual approved candidate's artifacts, hashes and logs beyond the 14-day CI retention, and obtain explicit rights-holder and release approval before any merge, tag or publication. |
+
+Clean-export local artifact SHA-256 values for `399f433`:
+
+* wheel: `f429a5f10ac86210c3fc735d194e97aad9de5ea3f1c5c926168370ba4fd35985`
+* sdist: `be7a082bce7c2ae001b9e2967184f1a27d89972eb5a089221f7c2cb73835c4e9`
+
+These are local build hashes, not the hashes of the hosted CI downloads or a
+future build. The Windows evaluation wheel is a separate local build, SHA-256
+`b0efb775ad5f50da97f86896064ffadd3aec5cd50cebc9d5d778edb4aa87af5d`.
+
+The evaluated Windows environment resolved `PySide6-Essentials` and
+`shiboken6` 6.12.1, both declaring
+`LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only` in their package metadata.
+Its NumPy 2.5.5 metadata declares multiple component licenses; Plotly 7.2.0
+declares MIT. SciPy 1.18.1 and Matplotlib 3.11.2 do not supply a
+`License-Expression` field there; absence of that field is not a license
+determination. This is not a complete transitive/native dependency inventory
+and does not establish compliance for the intended distribution.
+
+## Earlier release-gate audit, 2026-12-18
 
 **Decision: blocked; not ready for release approval.** The assessed starting
 revision is `6bd3df5220318d685e2a1f09bb9f8e4263216e29`. The packaging
@@ -152,10 +188,10 @@ release evidence and hashes separately before expiry.
 
 ## Preview-specific blockers
 
-1. **Final-commit CI:** all seven required workflow jobs must complete
-   successfully for the exact proposed release revision, and again for the
-   actual merge commit if its tree differs. The assessed revision's macOS
-   job was cancelled; this assessment's commit is newer still.
+1. **Final-commit CI:** run #16 passed all seven jobs for `399f433`. Freeze
+   the intended release revision and verify all seven jobs for that exact SHA;
+   this report's later commit requires its own CI result. Repeat applicable
+   checks for the actual merge commit if its tree differs.
 2. **Distribution rights:** no project license or license metadata was found
    in the tracked tree. The rights holder must determine and document the
    intended license or other explicit distribution permissions, including
@@ -209,9 +245,9 @@ memory-gated roller work is not a preview prerequisite.
 This is an early research prototype for steady, isothermal circular
 point-contact EHL on CPU. It provides SI JSON case execution, numerical
 diagnostics, saved results and an optional Windows desktop GUI. The GUI
-supports isolated runs, bounded cancellation and read-only pressure/film
-visualization. Example case files are available in the matching source
-checkout, not as installed wheel resources.
+supports isolated runs, bounded cancellation, live convergence diagnostics
+and read-only pressure/film visualization. Example case files are available
+in the matching source checkout, not as installed wheel resources.
 
 Numerical acceptance means the implemented finite-grid checks passed; it is
 not experimental validation, mesh convergence or an accuracy guarantee.

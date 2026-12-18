@@ -10,6 +10,7 @@ from ehl_solver.application_worker import ApplicationWorkerError, ApplicationWor
 from ehl_solver.gui import (
     GuiDependencyError,
     GuiWorkflow,
+    _qt_plugin_directory,
     build_point_case,
     create_main_window,
     describe_saved_result,
@@ -198,6 +199,27 @@ def test_missing_optional_gui_dependency_has_install_guidance(monkeypatch, capsy
     assert "ehl-solver[gui]" in capsys.readouterr().err
     with pytest.raises(GuiDependencyError):
         gui._load_qt()
+
+
+def test_qt_platform_plugins_are_found_in_qt_subdirectory(tmp_path):
+    class FakeLibraryPath:
+        PluginsPath = 1
+
+    class FakeLibraryInfo:
+        LibraryPath = FakeLibraryPath
+
+        @staticmethod
+        def path(_):
+            return str(tmp_path / "not-installed")
+
+    class FakeQtCore:
+        QLibraryInfo = FakeLibraryInfo
+
+    package_directory = tmp_path / "PySide6"
+    expected = package_directory / "Qt" / "plugins"
+    (expected / "platforms").mkdir(parents=True)
+
+    assert _qt_plugin_directory(FakeQtCore, package_directory) == expected
 
 
 def _write_versioned_result(directory, *, status="accepted_numerical_root"):
@@ -441,6 +463,12 @@ def test_gui_runs_the_qualified_small_cpu_case_and_opens_its_bundle(tmp_path, mo
         _wait_for_window_worker(window, app, timeout=60.0)
 
         assert output.joinpath("manifest.json").is_file()
+        assert window._result is not None
+        assert window._result.schema_version == 1
+        assert window._result.classification == "accepted_root"
+        assert window._result.qualification_status == "numerically_accepted"
+        assert window._result.provenance_status == "recorded"
+        assert window._result.integrity_status == "verified"
         assert "Run status: accepted_numerical_root" in window.result_status.toPlainText()
         assert "Numerical qualification: numerically_accepted" in (
             window.result_status.toPlainText()

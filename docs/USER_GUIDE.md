@@ -248,8 +248,11 @@ require an explicit confirmation and remain provenance-incomplete. Interrupted
 and rejected bundles retain their status, while tampered bundles are rejected.
 Its end-to-end execution has been tested on Windows 11
 x64 / CPython 3.12.9 with the inexpensive 50 N, 33x33 case. Linux, macOS and
-other Python versions are not GUI-qualified. The optional GUI dependency does
-not affect CPU-only installation; see [INSTALLATION.md](INSTALLATION.md).
+other Python versions are not supported desktop targets. The clean wheel
+install was tested non-editably outside the checkout, and a separate Ubuntu
+offscreen CI job checks the installed GUI/worker path without implying Linux
+desktop support. The optional GUI dependency does not affect CPU-only
+installation; see [INSTALLATION.md](INSTALLATION.md).
 
 ## Reproduce the Ciulli saved-field diagnostics
 

@@ -84,7 +84,9 @@ def _smoke_distribution(artifact, *, case_path, fixture_dir, work_dir):
         "module=pathlib.Path(ehl_solver.__file__).resolve(); "
         "assert module.is_relative_to(root), (module, root); "
         "assert importlib.util.find_spec('torch') is None; "
-        "print('Installed package:', module); print('PyTorch absent: yes')"
+        "assert importlib.util.find_spec('PySide6') is None; "
+        "print('Installed package:', module); "
+        "print('Optional PyTorch and PySide6 absent: yes')"
     )
     _run([python, "-c", installed_check], cwd=work_dir)
 

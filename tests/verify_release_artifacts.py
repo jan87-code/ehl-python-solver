@@ -21,6 +21,8 @@ def verify_artifacts(dist_dir):
 
     with zipfile.ZipFile(wheel_files[0]) as wheel:
         names = set(wheel.namelist())
+        if "ehl_solver/gui.py" not in names:
+            raise ValueError("wheel omits the optional desktop GUI module")
         if "ehl_solver/finite_roller_qualification.py" not in names:
             raise ValueError("wheel omits the installed report-only CPU auditor")
         entry_points = next(
@@ -31,6 +33,8 @@ def verify_artifacts(dist_dir):
             "ehl_solver.finite_roller_qualification:main"
         ) not in wheel.read(entry_points).decode("utf-8"):
             raise ValueError("wheel omits the report-only qualification entry point")
+        if "ehl-gui = ehl_solver.gui:main" not in wheel.read(entry_points).decode("utf-8"):
+            raise ValueError("wheel omits the optional GUI entry point")
         metadata_path = next(name for name in names if name.endswith(".dist-info/METADATA"))
         metadata = BytesParser().parsebytes(wheel.read(metadata_path))
         requirements = metadata.get_all("Requires-Dist", [])
@@ -45,6 +49,15 @@ def verify_artifacts(dist_dir):
             for requirement in requirements
         ):
             raise ValueError("PyTorch must remain available through the optional GPU extra")
+        gui_requirements = [
+            requirement.lower()
+            for requirement in requirements
+            if requirement.lower().startswith("pyside6-essentials")
+        ]
+        if not any('extra == "gui"' in requirement for requirement in gui_requirements):
+            raise ValueError("PySide6 must remain available through the optional GUI extra")
+        if any('extra == "gui"' not in requirement for requirement in gui_requirements):
+            raise ValueError("PySide6 must not become a required CPU dependency")
         print(f"Verified wheel: {wheel_files[0].name}")
 
     with tarfile.open(sdist_files[0], "r:gz") as sdist:
@@ -61,6 +74,8 @@ def verify_artifacts(dist_dir):
             for name in names
         ):
             raise ValueError("source distribution omits the report-only CPU auditor")
+        if not any(name.endswith("/src/ehl_solver/gui.py") for name in names):
+            raise ValueError("source distribution omits the optional desktop GUI module")
         if any(
             PurePosixPath(name).is_absolute() or ".." in PurePosixPath(name).parts
             for name in names

@@ -69,10 +69,22 @@ field values. The GUI extra is `PySide6-Essentials>=6.8`; it does not install
 PyTorch or change the CPU dependency set.
 
 The end-to-end GUI workflow has been tested on Windows 11 x64 / CPython 3.12.9
-using the 50 N, 33x33 CPU case. The automated CPU release workflow does not
-install Qt or run GUI tests. Linux, macOS, Python 3.11/3.13, desktop
-installers, and GUI behavior on other platforms remain unverified; the
-five-platform CPU package matrix does not imply GUI qualification.
+using a non-editable wheel install from outside the checkout, PySide6 6.12.1,
+and the 50 N, 33x33 CPU case. The smoke verifies the installed `ehl-gui`
+entry point, Qt platform resources, accepted version-1 result loading and
+pressure/film rendering, plus worker completion, cancellation, failure and
+cleanup.
+
+The CPU wheel/sdist matrix remains the five-platform workflow documented
+below. A separate bounded GUI job installs the built wheel with `[gui]` in a
+fresh Ubuntu/Python 3.12 environment and runs Qt with `QT_QPA_PLATFORM=offscreen`.
+It verifies the installed entry point and package resources and exercises the
+same GUI/worker tests; this is headless CI coverage, not qualification of an
+interactive Ubuntu desktop. The only supported desktop GUI environment is
+Windows 11 x64 / CPython 3.12.9. Linux/macOS desktop use, Python 3.11/3.13,
+packaged installers and GUI behavior on other platforms remain unverified.
+The optional GUI extra does not change CPU-only installation or require Qt in
+the five-platform CPU install matrix.
 
 ## Optional PyTorch GPU setup
 

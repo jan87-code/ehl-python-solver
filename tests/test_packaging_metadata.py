@@ -21,6 +21,9 @@ def test_cpu_dependencies_exclude_optional_torch():
     assert "torch" not in {
         _requirement_name(requirement) for requirement in project["dependencies"]
     }
+    assert "pyside6-essentials" not in {
+        _requirement_name(requirement) for requirement in project["dependencies"]
+    }
     assert _requirement_name(project["optional-dependencies"]["gpu"][0]) == "torch"
     assert (
         _requirement_name(project["optional-dependencies"]["gui"][0])

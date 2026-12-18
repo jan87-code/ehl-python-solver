@@ -26,10 +26,12 @@ refinement or physical-parameter tuning.
 
 The optional PySide6 desktop GUI now exercises the shared circular CPU
 point-contact workflow end to end on Windows 11 / CPython 3.12.9 with the
-inexpensive 50 N, 33x33 case. It does not complete R3: other platforms are
-untested, GUI CI is absent, and comparison, exports and the broader
-everyday-use workflow remain open. V1 remains blocked by physical validation
-and the incomplete application/data contract; see
+inexpensive 50 N, 33x33 case, including a clean non-editable GUI-extra wheel
+install outside the checkout. The release workflow now has bounded Ubuntu
+offscreen GUI/worker tests; this does not qualify a Linux desktop. It does not
+complete R3: comparison, exports and the broader everyday-use workflow remain
+open. V1 remains blocked by physical validation and the incomplete
+application/data contract; see
 [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md).
 
 ### V1 readiness assessment
@@ -4245,10 +4247,12 @@ the synchronous CLI is headless too when PySide6/Qt is installed. The GUI
 continues to use its explicit Qt canvas in the UI process; solver execution
 remains isolated in the worker.
 
-The GUI is not included in the five-platform CPU release workflow, and GUI
-behavior on Linux/macOS, other Python versions, installers, comparison and
-exports are unverified or not implemented. This qualifies
-only the tested local CPU workflow; R3 and V1 remain open.
+The GUI is not part of the five-platform CPU wheel/sdist matrix; a separate
+Ubuntu/Python 3.12 job installs the built wheel with `[gui]` and runs it using
+Qt's offscreen platform. That job is CI smoke coverage, not desktop Linux
+support. Windows 11 x64 / CPython 3.12.9 is the only supported desktop GUI
+target; other platforms, Python versions, installers, comparison and exports
+remain unverified or unimplemented. R3 and V1 remain open.
 
 ## Interactive saved-result visualization (2026-12-18)
 
@@ -4268,12 +4272,12 @@ fields are unavailable. Missing or tampered bundles are rejected with an
 explicit error, and failed opens clear stale plots. Rendering is read-only and
 does not invoke the solver.
 
-The focused application/worker/GUI tests pass (31), including units/markers,
+The focused application/worker/GUI tests pass (32), including units/markers,
 toolbar actions, coordinate inspection, legacy confirmation, interrupted and
 field-missing results, tampering, missing paths, and the 50 N GUI-to-worker
-integration case. Full `pytest -q` passes 1,158 tests with one skip and 11
+integration case. Full `pytest -q` passes 1,159 tests with one skip and 11
 warnings: 3 existing PyTorch warnings and 8 Matplotlib/Qt deprecation warnings.
 `ruff check . --exclude .kilo` passes; full Ruff reports the unrelated,
 pre-existing E501 in the untracked `.kilo` tree. This remains local Windows
-11 x64 / CPython 3.12.9 qualification only; GUI CI and other platforms remain
-unverified.
+11 x64 / CPython 3.12.9 GUI qualification; the new Ubuntu offscreen CI job
+does not qualify desktop Linux, and other desktop platforms remain unverified.

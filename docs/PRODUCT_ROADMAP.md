@@ -184,9 +184,12 @@ extremum markers, pan/zoom and nearest-grid coordinate inspection. It also
 shows independently derived integrated force and pressure moments. No solver
 physics or acceptance logic is duplicated in presentation code.
 
-The end-to-end GUI path is qualified only on Windows 11 x64 / CPython 3.12.9
-with the inexpensive 50 N, 33x33 CPU case. The CPU release CI does not install
-Qt or run GUI tests; other Python versions and Linux/macOS GUI behavior are
+The end-to-end GUI path and non-editable optional-GUI wheel installation are
+qualified on Windows 11 x64 / CPython 3.12.9 with the inexpensive 50 N, 33x33
+CPU case. A separate bounded CI job installs the built wheel with `[gui]` and
+tests the UI/worker under Ubuntu's offscreen Qt platform. This is not
+qualification of an interactive Linux desktop. Windows 11 x64 / CPython 3.12.9
+is the only supported desktop target; macOS and other Python versions remain
 unverified. This does not qualify a packaged desktop installer or satisfy R3
 for V1.
 
@@ -223,8 +226,7 @@ user chooses an expert view. Unimplemented model combinations are clearly
 unavailable and never fall back to another physical model.
 
 Remaining R3 work includes run comparison, exports, a fuller everyday case
-workflow, explicit CLI/GUI parity checks, and GUI installation checks on each
-platform declared for the product. Finite-roller, GPU and unsupported
+workflow and explicit CLI/GUI parity checks. Finite-roller, GPU and unsupported
 physical-model options must remain absent until separately qualified.
 
 ## R4 — Everyday-use documentation and packaging

@@ -44,6 +44,25 @@ class GuiDependencyError(RuntimeError):
     """Raised when the optional desktop dependency is not installed."""
 
 
+def _qt_plugin_directory(qt_core, package_directory: Path) -> Path:
+    candidates = (
+        package_directory / "plugins",
+        package_directory / "Qt" / "plugins",
+        Path(
+            qt_core.QLibraryInfo.path(
+                qt_core.QLibraryInfo.LibraryPath.PluginsPath
+            )
+        ),
+    )
+    for candidate in candidates:
+        if (candidate / "platforms").is_dir():
+            return candidate
+    raise GuiDependencyError(
+        "The PySide6 installation is missing its Qt platform plugins; "
+        'reinstall with `python -m pip install "ehl-solver[gui]"`.'
+    )
+
+
 def _load_qt():
     try:
         qt_package = importlib.import_module("PySide6")
@@ -56,12 +75,9 @@ def _load_qt():
                 '`python -m pip install "ehl-solver[gui]"`.'
             ) from exc
         raise
-    plugin_directory = Path(qt_package.__file__).resolve().parent / "plugins"
-    if not plugin_directory.is_dir():
-        raise GuiDependencyError(
-            "The PySide6 installation is missing its Qt platform plugins; "
-            'reinstall with `python -m pip install "ehl-solver[gui]"`.'
-        )
+    plugin_directory = _qt_plugin_directory(
+        qt_core, Path(qt_package.__file__).resolve().parent
+    )
     qt_core.QCoreApplication.addLibraryPath(str(plugin_directory))
     return qt_core, qt_widgets
 

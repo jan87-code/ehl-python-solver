@@ -15,9 +15,18 @@ plus non-editable wheel/sdist installs on Windows Python 3.11/3.12/3.13,
 Ubuntu 3.12 and macOS 3.12. See hosted run
 [50246851746](https://github.com/jan87-code/ehl-python-solver/actions/runs/50246851746).
 The first run's pytest collection failure was fixed by invoking pytest as a
-Python module. This clears only the specified CPU packaging/installation CI
-gate; physical validation and the GUI remain blockers, and the full
-application/data contract remains incomplete.
+Python module. A minimal optional PySide6 GUI was subsequently implemented
+and its end-to-end 50 N CPU workflow passed locally on Windows 11 x64 /
+CPython 3.12.9. This does not qualify GUI behavior on the five CI platforms;
+the release workflow does not install or test Qt. Physical validation and the
+incomplete application/data contract remain release blockers.
+
+**GUI follow-up (2026-12-18):** focused GUI/packaging tests passed (16), and
+the full CPU suite passed 1,154 tests with one skip and three existing
+PyTorch warnings. `ruff check . --exclude .kilo` passed; unrestricted Ruff
+still reports the pre-existing E501 in the unrelated, untracked `.kilo` tree.
+The GUI's headless worker now forces Matplotlib Agg so report generation does
+not select Qt's interactive backend in the spawned solver process.
 
 ## Capability matrix
 
@@ -31,7 +40,7 @@ application/data contract remains incomplete.
 | Finite-roller stationary EHL, prescribed tilt | Yes, bounded half-space research path | Specific 100 N states and refinement checks below; 65x129 provenance and reporting paths separately qualified | No general roller/tilt range, finite-body compliance, resolved spike or experimental validation. Outside V1 scope. |
 | Finite-roller force/moment control | Yes, including opt-in globalization experiments | Three discrete moment targets at 769x577, CPU-audited | Intermediate root and nested continuation unresolved and memory-gated; no general moment envelope. |
 | GPU | Optional signed full-film NVIDIA path; hybrid CUDA JFO with CPU residual/audit and SuperLU in documented paths | Operator/solver parity for the cited cases and environments | Not a generally verified GPU-resident JFO solver; CPU is the reference. ROCm and broader platforms remain unqualified. |
-| GUI, shared application service, cancellation, portable cross-install bundles | Shared CPU point-contact service with spawn-based worker, bounded cancellation and version-1 circular result reader; legacy CLI remains synchronous | Accepted 50 N, 33x33 root plus worker lifecycle and versioned-result checks; finite-roller tools remain separate | GUI, geometry-wide orchestration, versioned case schemas, finite-roller result reading and migrations remain open. |
+| GUI, shared application service, cancellation, portable cross-install bundles | Shared CPU point-contact service with spawn-based worker, bounded cancellation, version-1 circular result reader, and minimal optional PySide6 GUI; legacy CLI remains synchronous | Accepted 50 N, 33x33 root end-to-end through GUI/worker/result loading on Windows 11 x64 / CPython 3.12.9; GUI tests cover validation, preflight, worker failure/cancellation, invalid bundles and missing Qt | GUI is not CI-tested or cross-platform-qualified; fields are tables rather than plots, with no comparison/export. Geometry-wide orchestration, versioned case schemas, finite-roller result reading and migrations remain open. |
 | Transient, thermal, shear-thinning and general roughness EHL | Not supported as a validated product | None claimed | Outside V1; geometry composition alone is not a time-dependent solver. |
 
 ## Evidence-limited geometry envelope
@@ -85,9 +94,9 @@ points, **not** interpolation ranges or physical-validation guarantees.
 
 | Stage | Available evidence | Remaining release boundary |
 | --- | --- | --- |
-| Configuration | Tracked 50 N/200 N JSON files parse as `PointContactCase`; explicit SI validation and budgets exist. The roller has a separate case adapter. | A common versioned application schema, migration and unit-facing GUI are not qualified. |
+| Configuration | Tracked 50 N/200 N JSON files parse as `PointContactCase`; explicit SI validation and budgets exist. The GUI edits these SI fields through the same validated case model. The roller has a separate case adapter. | A common versioned application schema and migration are not qualified. |
 | Preflight | Roller geometry, grid, boundary, configured workspace and host-memory findings are advisory except existing hard workspace guards. The tested default case returned a host-memory warning; other findings passed. | Sampling thresholds and SuperLU estimates are heuristics, not EHL support predictions. Live checks do not measure free commit or CUDA memory. Point CLI has input/workspace checks, not the same roller preflight. |
-| Execute | The tracked 200 N CPU case ran at `(ny,nx)=(33,49)` and reported an accepted numerical root with 104.878/436.669 nm minimum/central film; the standalone execution test also passed. A clean-commit 65x129 roller run and same-grid parent transfer are recorded in [ROADMAP.md](ROADMAP.md#reproducible-finite-roller-execution-and-saved-state-qualification-2026-12-17). | Results are finite-grid roots, not physical accuracy. Complete shared progress, cancellation and cross-platform installation are not qualified. |
+| Execute | The tracked 200 N CLI case ran at `(ny,nx)=(33,49)` and reported an accepted numerical root with 104.878/436.669 nm minimum/central film. The 50 N, 33x33 CPU workflow also completed via the GUI's isolated worker and reopened its version-1 bundle. A clean-commit 65x129 roller run and same-grid parent transfer are recorded in [ROADMAP.md](ROADMAP.md#reproducible-finite-roller-execution-and-saved-state-qualification-2026-12-17). | Results are finite-grid roots, not physical accuracy. GUI execution is tested only on Windows/Python 3.12; GUI CI and other platforms remain unqualified. |
 | Independent audit | Point `load_run` re-audits accepted seeds; installed `ehl-qualify-finite-roller` rechecks CPU physics, roles, hashes and parent-transfer replay. Both saved 65x129 roots were requalified from outside the checkout with valid provenance. | Historical larger roller roots may lack complete provenance. Transfer replay requires matching source and may depend on platform/dependencies. |
 | Postprocess | Both small saved roots were re-audited together and produced JSON, axial load CSV and comparison plots. Numerical/provenance status and `physical_validation: not_established` remain explicit. | Thresholded support is diagnostic, not a converged boundary prediction. Bundled portable cross-install reopening is not established. |
 
@@ -162,12 +171,18 @@ the unrelated, untracked `.kilo` tree; `ruff check . --exclude .kilo` passed.
    The in-process preflight and result models carry `schema_version=1`;
    request/progress/error objects are typed but not individually versioned,
    and the legacy flat case JSON and saved reports remain unversioned.
-3. **R3 — GUI:** implement and verify the planned shared-core desktop workflow,
-   including units, run/cancel, saved results and CLI/GUI parity.
+3. **R3 — GUI (partially implemented):** the optional GUI supports validated
+   SI case editing, shared preflight, isolated CPU execution, cancellation,
+   version-1 result loading and qualification/provenance status. Its 50 N
+   end-to-end path is tested locally on Windows 11 / Python 3.12. Add GUI tests
+   to an appropriate optional-dependency CI job, verify other declared GUI
+   platforms, and complete visualization, comparison/export, CLI parity and
+   the everyday workflow before treating R3 as complete.
 4. **R4 — installation and user evidence (partially addressed):** the 0.1.0
    CPU wheel and entry points pass a fresh Windows 11 / CPython 3.12.9
    installation smoke, including a small accepted CPU case and installed
-   report-only audit. Verify other declared Python/platform combinations,
+   report-only audit. CPU release CI covers five package-install combinations;
+   the optional GUI is not included in that matrix. Verify GUI platforms,
    clean-machine Windows executable distribution, portable qualification
    artifacts and the final CLI/GUI walkthrough.
 5. **R5 — release checks:** the required five-platform CPU build/install

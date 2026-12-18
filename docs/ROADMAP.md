@@ -22,16 +22,25 @@ validation only against the evidence gates at the end of
 [VALIDATION_REPORT.md](VALIDATION_REPORT.md), not through automatic uniform
 refinement or physical-parameter tuning.
 
+### Current release blockers
+
+The optional PySide6 desktop GUI now exercises the shared circular CPU
+point-contact workflow end to end on Windows 11 / CPython 3.12.9 with the
+inexpensive 50 N, 33x33 case. It does not complete R3: other platforms are
+untested, GUI CI is absent, and plotting, comparison, exports and broader
+everyday-use workflow remain open. V1 remains blocked by physical validation
+and the incomplete application/data contract; see
+[V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md).
+
 ### V1 readiness assessment
 
 [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md) assesses the solver at
 `c2ede009726256a1454f42d48926443c5c8fa445`. V1 remains **blocked** by
-circular numerical/physical evidence, the incomplete shared application/data
-contract, and GUI. The specified CPU release-CI matrix now passes; the shared
-application service has been established only for the circular CPU
-point-contact path, so the complete contract and GUI remain open. Bounded line
-and roller results remain research modes outside the specified V1 product
-scope.
+circular numerical/physical evidence and the incomplete shared
+application/data contract. The specified CPU release-CI matrix now passes;
+the shared application service and minimal GUI have evidence only for the
+circular CPU point-contact path. Bounded line and roller results remain
+research modes outside the specified V1 product scope.
 
 The CPU backend smoke check and tracked point-case configuration parsing
 passed. The 200 N `(ny,nx)=(33,49)` CPU CLI example accepted a root with
@@ -4207,3 +4216,31 @@ resolution work only if sharp outputs are required. Proceed with the next
 geometry and contact capabilities while preserving the validated circular
 case and its limitations. Hashes, audit details, comparison definitions and
 the rejected target remain documented in [VALIDATION_REPORT.md](VALIDATION_REPORT.md).
+
+## Optional CPU point-contact desktop GUI (2026-12-18)
+
+Added a minimal PySide6 desktop interface through the optional `gui` extra and
+`ehl-gui` command. It uses the existing `PointContactCase`, application
+preflight, spawned `ApplicationWorker`, and read-only version-1 results API.
+The interface supports circular point-contact CPU inputs in SI units,
+preflight, nonblocking progress/error/cancellation events, result-bundle
+loading, pressure/film field tables, and separate numerical/provenance status.
+Finite-roller and GPU options are not exposed; solver equations and acceptance
+gates are unchanged.
+
+The focused GUI/packaging suite passes 16 tests, including a complete 50 N,
+33x33 run from the GUI through worker acceptance and subsequent version-1
+bundle loading on Windows 11 x64 / CPython 3.12.9. The full suite passes
+1,154 tests with one skip and three existing PyTorch warnings. Ruff passes
+excluding `.kilo`; unrestricted `ruff check .` reports the existing E501 in
+the unrelated, untracked `.kilo` tree. The Qt offscreen tests
+found that a spawned worker could inherit Matplotlib's Qt backend and stall
+while producing the run summary. The worker now selects Matplotlib's
+noninteractive Agg backend before execution; the integration test passes
+without setting `MPLBACKEND`. This is a headless-worker reliability fix, not a
+numerical change.
+
+The GUI is not included in the five-platform CPU release workflow, and GUI
+behavior on Linux/macOS, other Python versions, installers, plotting,
+comparison and exports are unverified or not implemented. This qualifies
+only the tested local CPU workflow; R3 and V1 remain open.

@@ -22,6 +22,10 @@ def test_cpu_dependencies_exclude_optional_torch():
         _requirement_name(requirement) for requirement in project["dependencies"]
     }
     assert _requirement_name(project["optional-dependencies"]["gpu"][0]) == "torch"
+    assert (
+        _requirement_name(project["optional-dependencies"]["gui"][0])
+        == "pyside6-essentials"
+    )
 
 
 def test_declared_console_entry_points_resolve_to_package_main_functions():
@@ -32,6 +36,7 @@ def test_declared_console_entry_points_resolve_to_package_main_functions():
         "ehl-check": "ehl_solver.cli:main",
         "ehl-run": "ehl_solver.prototype_cli:main",
         "ehl-qualify-finite-roller": "ehl_solver.finite_roller_qualification:main",
+        "ehl-gui": "ehl_solver.gui:main",
     }
 
     assert project["scripts"] == expected

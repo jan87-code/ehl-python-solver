@@ -13,6 +13,8 @@ Requires-Dist: pytest>=8; extra == "dev"
 Requires-Dist: ruff>=0.6; extra == "dev"
 Provides-Extra: gpu
 Requires-Dist: torch>=2.4; extra == "gpu"
+Provides-Extra: gui
+Requires-Dist: PySide6-Essentials>=6.8; extra == "gui"
 
 # Python EHL Solver — research starter
 

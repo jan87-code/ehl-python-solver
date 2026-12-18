@@ -3,6 +3,8 @@ README.md
 pyproject.toml
 src/ehl_solver/__init__.py
 src/ehl_solver/__main__.py
+src/ehl_solver/application.py
+src/ehl_solver/application_worker.py
 src/ehl_solver/backend.py
 src/ehl_solver/benchmark_200n.py
 src/ehl_solver/cavitating_continuation.py
@@ -40,6 +42,7 @@ src/ehl_solver/finite_roller_qualification.py
 src/ehl_solver/finite_roller_reporting.py
 src/ehl_solver/flux_diagnostics.py
 src/ehl_solver/geometry.py
+src/ehl_solver/gui.py
 src/ehl_solver/heartbeat.py
 src/ehl_solver/hertz.py
 src/ehl_solver/hybrid_jfo.py
@@ -75,6 +78,7 @@ src/ehl_solver/prototype_cli.py
 src/ehl_solver/pseudo_arclength.py
 src/ehl_solver/rectilinear_cavitation.py
 src/ehl_solver/resource_monitor.py
+src/ehl_solver/results.py
 src/ehl_solver/reynolds.py
 src/ehl_solver/transport_audit.py
 src/ehl_solver/transport_candidate.py
@@ -88,6 +92,8 @@ src/ehl_solver.egg-info/dependency_links.txt
 src/ehl_solver.egg-info/entry_points.txt
 src/ehl_solver.egg-info/requires.txt
 src/ehl_solver.egg-info/top_level.txt
+tests/test_application.py
+tests/test_application_worker.py
 tests/test_backend.py
 tests/test_benchmark_200n.py
 tests/test_branch_sensitivity.py
@@ -130,6 +136,7 @@ tests/test_finite_roller_residual_maps.py
 tests/test_finite_roller_saved_state_qualification.py
 tests/test_flux_conditioning.py
 tests/test_geometry.py
+tests/test_gui.py
 tests/test_heartbeat.py
 tests/test_hertz.py
 tests/test_interactive_plot.py
@@ -179,6 +186,7 @@ tests/test_pseudo_arclength.py
 tests/test_reduced_field_factorization.py
 tests/test_reduced_material_benchmark.py
 tests/test_refinement_resources.py
+tests/test_results.py
 tests/test_reynolds.py
 tests/test_reynolds_verification.py
 tests/test_roller_relief_tilt.py

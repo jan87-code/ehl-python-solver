@@ -51,6 +51,28 @@ interactive-plot module at startup. `pytest` and Ruff are in the `dev` extra.
 PyTorch is separate under the `gpu` extra; installing it alone does not install
 a CUDA/ROCm driver or guarantee a compatible GPU build.
 
+## Optional desktop GUI
+
+The minimal PySide6 desktop interface is optional and is installed separately:
+
+```powershell
+python -m pip install "ehl-solver[gui]"
+ehl-gui
+```
+
+It currently supports only circular point-contact CPU cases, the shared
+preflight and isolated worker workflow, cancellation/interruption reporting,
+and opening version-1 point-contact result bundles. It displays raw pressure
+and film fields in coordinate-labeled tables, not plots. The GUI extra is
+`PySide6-Essentials>=6.8`; it does not install PyTorch or change the CPU
+dependency set.
+
+The end-to-end GUI workflow has been tested on Windows 11 x64 / CPython 3.12.9
+using the 50 N, 33x33 CPU case. The automated CPU release workflow does not
+install Qt or run GUI tests. Linux, macOS, Python 3.11/3.13, desktop
+installers, and GUI behavior on other platforms remain unverified; the
+five-platform CPU package matrix does not imply GUI qualification.
+
 ## Optional PyTorch GPU setup
 
 CPU operation is the reference and needs no PyTorch. For a GPU, first check

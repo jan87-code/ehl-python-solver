@@ -1,4 +1,5 @@
 [console_scripts]
 ehl-check = ehl_solver.cli:main
+ehl-gui = ehl_solver.gui:main
 ehl-qualify-finite-roller = ehl_solver.finite_roller_qualification:main
 ehl-run = ehl_solver.prototype_cli:main

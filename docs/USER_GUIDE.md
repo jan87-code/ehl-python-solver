@@ -1,8 +1,8 @@
 # Everyday use: current research prototype
 
-This guide covers the program that exists today. The planned desktop workflow
-and future model choices are in [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md).
-A packaged GUI is planned; it is not implemented yet.
+This guide covers the CPU point-contact CLI and the optional desktop interface.
+Future model choices and the broader release plan are in
+[PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md).
 
 Today you put physical inputs in a JSON case file, run one terminal command,
 and open the generated report and plots. Routine cases do not require editing
@@ -214,17 +214,35 @@ PY
 Other keys are `x_m`, `y_m`, `theta`, `displacement_m`, `offset_m` and
 `state_dimensionless`. `offset_m` is the signed load-control offset; the actual
 gap is `film_m`. Initial and intermediate `state_*.npz` are not automatically
-accepted results. Automatic CSV exports, interactive comparisons and a
-point-and-click interface belong to the planned release workflow below.
+accepted results. The optional limited point-and-click interface is described
+below; run comparison and export controls remain part of the planned release
+workflow.
 
-## Planned everyday GUI workflow
+## Optional desktop GUI
 
-The final v1 workflow is intended to be: open a template, enter physical
-parameters in labeled unit-aware fields, review domain/mesh, click Run, inspect
-pressure/film and validation status, compare runs, and export a reproducible
-report/data bundle. The GUI will call the same solver as the command-line
-interface. A version-specific walkthrough with screenshots and a worked case
-will be part of release acceptance; see [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md).
+Install the optional desktop dependency and launch the CPU circular
+point-contact interface:
+
+```powershell
+python -m pip install ".[gui]"
+ehl-gui
+```
+
+The GUI loads existing point-contact JSON cases, validates edited SI inputs
+with the shared case model, runs the shared preflight, and starts the
+isolated CPU worker without blocking the interface. It displays progress,
+worker errors and cancellation/interruption status, and can open version-1
+saved-result bundles with `load_results()`. Pressure is shown in Pa gauge and
+film thickness in metres in coordinate-labeled `(ny,nx)` tables; numerical
+qualification, provenance, artifact integrity and the explicit
+not-physically-validated status are shown separately.
+
+The GUI is intentionally limited to the supported CPU circular point-contact
+workflow. It does not expose finite-roller or GPU modes, plots, run comparison,
+or export controls. Its end-to-end execution has been tested on Windows 11
+x64 / CPython 3.12.9 with the inexpensive 50 N, 33x33 case. Linux, macOS and
+other Python versions are not GUI-qualified. The optional GUI dependency does
+not affect CPU-only installation; see [INSTALLATION.md](INSTALLATION.md).
 
 ## Reproduce the Ciulli saved-field diagnostics
 

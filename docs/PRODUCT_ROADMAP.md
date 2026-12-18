@@ -150,8 +150,8 @@ frontends can use the worker API.
 Worker isolation and cancellation are qualified only for the tested small CPU
 point-contact workflow. Cancellation is not polled inside a linear/Krylov
 solve, so it may wait until the current Newton state boundary or the fallback
-deadline. Finite-roller execution, the GUI and migration workflow remain
-unimplemented.
+deadline. A minimal GUI now uses this worker path for circular CPU cases;
+finite-roller GUI execution and schema migration remain unimplemented.
 
 New circular point-contact runs now write a version-1 `manifest.json` with
 relative artifact paths, SHA-256 digests, artifact roles, `(ny,nx)` grid and
@@ -173,10 +173,20 @@ their separate format and are not reinterpreted as portable field bundles.
 
 ## R3 — GUI
 
-Working assumption: a local desktop application for this workstation, with
-Linux as the first target. The GUI framework, additional target systems and
-installer format will be selected through a small packaging/UI prototype;
-no toolkit, platform support or installer is claimed implemented here.
+A minimal PySide6 desktop interface is implemented behind the optional
+`gui` package extra and `ehl-gui` entry point. It is intentionally limited to
+the circular point-contact CPU path and reuses the shared application service,
+preflight, spawned worker, cancellation, and version-1 results reader. It
+loads supported JSON cases, edits validated SI fields, chooses a new run
+directory, shows structured progress/errors and numerical/provenance status,
+and opens saved pressure/film arrays in coordinate-labeled tables. No solver
+physics or acceptance logic is duplicated in presentation code.
+
+The end-to-end GUI path is qualified only on Windows 11 x64 / CPython 3.12.9
+with the inexpensive 50 N, 33x33 CPU case. The CPU release CI does not install
+Qt or run GUI tests; other Python versions and Linux/macOS GUI behavior are
+unverified. This does not qualify a packaged desktop installer or satisfy R3
+for V1.
 
 The ordinary workflow should require no terminal and no Python editing:
 
@@ -210,16 +220,16 @@ Keep advanced numerical controls out of the ordinary input path unless the
 user chooses an expert view. Unimplemented model combinations are clearly
 unavailable and never fall back to another physical model.
 
-GUI acceptance requires CLI/GUI parity for the same resolved cases, unit
-conversion tests, useful invalid-input messages, responsive run/cancel,
-correct partial-run status, reopening saved results, repeatable exports and
-installation checks on every declared supported platform.
+Remaining R3 work includes plot-based pressure/film visualization, exports,
+run comparison, a fuller everyday case workflow, explicit CLI/GUI parity
+checks, and GUI installation checks on each platform declared for the product.
+Finite-roller, GPU and unsupported physical-model options must remain absent
+until separately qualified.
 
 ## R4 — Everyday-use documentation and packaging
 
-The current [user guide](USER_GUIDE.md) already explains where JSON inputs go
-and how to read reports/plots. Refresh it against the final v1 interfaces and
-add:
+The [user guide](USER_GUIDE.md) now documents the optional limited GUI as well
+as the CLI. Refresh it against final v1 interfaces and add:
 
 - Installation/launch instructions for each supported platform.
 - A worked point-contact example with the actual shipped input, expected

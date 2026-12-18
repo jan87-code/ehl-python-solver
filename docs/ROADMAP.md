@@ -4281,3 +4281,6 @@ warnings: 3 existing PyTorch warnings and 8 Matplotlib/Qt deprecation warnings.
 pre-existing E501 in the untracked `.kilo` tree. This remains local Windows
 11 x64 / CPython 3.12.9 GUI qualification; the new Ubuntu offscreen CI job
 does not qualify desktop Linux, and other desktop platforms remain unverified.
+Hosted workflow run
+[50279587761](https://github.com/jan87-code/ehl-python-solver/actions/runs/50279587761)
+passed the wheel/sdist matrix and the separate installed-wheel GUI job.

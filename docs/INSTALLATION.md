@@ -150,3 +150,12 @@ passed the Ubuntu build/check job and all five installation jobs: Windows
 Python 3.11/3.12/3.13, Ubuntu 3.12 and macOS 3.12. This qualifies the stated
 CPU wheel/sdist smoke matrix only; it is not GPU, physical EHL, or installer
 qualification.
+
+The expanded workflow passed in run
+[50279587761](https://github.com/jan87-code/ehl-python-solver/actions/runs/50279587761):
+the build/source checks, all five CPU wheel/sdist installation jobs, and the
+new Ubuntu/Python 3.12 GUI-extra job. That offscreen job installed the built
+wheel outside the checkout, verified the `ehl-gui` entry point and Qt
+resources, and passed 29 GUI/worker/packaging tests. Its first attempt exposed
+the runner's missing `libEGL.so.1`; the workflow now installs the minimal Qt
+offscreen runtime libraries on the ephemeral runner.

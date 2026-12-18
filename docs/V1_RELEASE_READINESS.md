@@ -52,6 +52,11 @@ workflow; it does not qualify an interactive Linux desktop. Windows 11 x64 /
 CPython 3.12.9 is the only supported desktop GUI target. The full CPU suite
 passed 1,159 tests with one skip and 11 existing warnings; `ruff check .`
 continues to report only the unrelated untracked `.kilo` E501.
+Hosted run
+[50279587761](https://github.com/jan87-code/ehl-python-solver/actions/runs/50279587761)
+passed the wheel/sdist CI matrix and the offscreen installed-GUI job (29
+tests); the initial attempt's missing `libEGL.so.1` was fixed with runner-only
+Qt runtime libraries.
 
 ## Capability matrix
 

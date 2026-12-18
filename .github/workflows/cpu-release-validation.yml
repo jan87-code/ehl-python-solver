@@ -1,0 +1,112 @@
+name: CPU release validation
+
+on:
+  pull_request:
+  push:
+    branches:
+      - develop
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and source-check package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build wheel and source distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dist"
+          python -m pip install --upgrade build
+          python -m build --wheel --sdist --outdir "$RUNNER_TEMP/dist" 2>&1 \
+            | tee "$RUNNER_TEMP/package-build.log"
+          python tests/verify_release_artifacts.py \
+            --dist-dir "$RUNNER_TEMP/dist" 2>&1 \
+            | tee -a "$RUNNER_TEMP/package-build.log"
+      - name: Install development checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install -e ".[dev]" 2>&1 \
+            | tee "$RUNNER_TEMP/source-checks.log"
+      - name: Run Ruff and focused packaging tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruff check . 2>&1 | tee -a "$RUNNER_TEMP/source-checks.log"
+          pytest -q \
+            tests/test_packaging_metadata.py \
+            tests/test_finite_roller_saved_state_qualification.py 2>&1 \
+            | tee -a "$RUNNER_TEMP/source-checks.log"
+      - name: Upload built distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: ehl-cpu-distributions
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload build and source-check logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ehl-cpu-build-logs
+          path: |
+            ${{ runner.temp }}/package-build.log
+            ${{ runner.temp }}/source-checks.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  installed-artifacts:
+    name: Install wheel and sdist / ${{ matrix.os }} / Python ${{ matrix.python }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            python: "3.11"
+          - os: windows-latest
+            python: "3.12"
+          - os: windows-latest
+            python: "3.13"
+          - os: ubuntu-latest
+            python: "3.12"
+          - os: macos-latest
+            python: "3.12"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: ehl-cpu-distributions
+          path: ${{ runner.temp }}/dist
+      - name: Install both artifacts outside the checkout and smoke-test
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/ci_installed_smoke.py \
+            --dist-dir "$RUNNER_TEMP/dist" \
+            --case "$GITHUB_WORKSPACE/cases/circular_50n.json" \
+            --work-dir "$RUNNER_TEMP/ehl-installed-smoke" 2>&1 \
+            | tee "$RUNNER_TEMP/installed-qualification.log"
+      - name: Upload installed-artifact qualification log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ehl-cpu-qualification-${{ matrix.os }}-py${{ matrix.python }}
+          path: ${{ runner.temp }}/installed-qualification.log
+          if-no-files-found: warn
+          retention-days: 14

@@ -3,6 +3,8 @@ import re
 import tomllib
 from pathlib import Path
 
+from ehl_solver.finite_roller_qualification import qualify_saved_state
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -44,3 +46,13 @@ def test_checkout_audit_wrapper_uses_installed_package_implementation():
     source = wrapper.read_text(encoding="utf-8")
 
     assert "from ehl_solver.finite_roller_qualification import" in source
+
+
+def test_cpu_release_fixture_reaudits_as_provenance_complete_root():
+    report = PROJECT_ROOT / "tests" / "fixtures" / "cpu_release_validation" / "accepted_report.json"
+
+    qualification = qualify_saved_state(report)["qualification"]
+
+    assert qualification["status"] == "independently_requalified_accepted_root"
+    assert qualification["independent_cpu_audit_passed"] is True
+    assert qualification["provenance_valid"] is True

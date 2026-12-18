@@ -1,0 +1,84 @@
+{
+  "angle_scale_rad": null,
+  "case_configuration": {
+    "alpha_per_pa": 2.21e-08,
+    "axial_tilt_rad": 0.0,
+    "contact_modulus_pa": 113000000000.0,
+    "density_kg_m3": 850.0,
+    "domain_half_width_x_m": 0.0004013016588184171,
+    "end_relief_m": 2e-06,
+    "end_zone_fraction": 0.1,
+    "entrainment_m_s": 2.0,
+    "load_n": 100.0,
+    "maximum_physical_nodes": 20000,
+    "nx": 65,
+    "ny": 129,
+    "radius_x_m": 0.01,
+    "roelands_pressure_pa": 196000000.0,
+    "roller_length_m": 0.001,
+    "transport": "donor",
+    "viscosity_pa_s": 0.04,
+    "viscosity_reference_pa_s": 6.31e-05
+  },
+  "grid_nx_ny": [
+    65,
+    129
+  ],
+  "moment_target_n_m": null,
+  "provenance": {
+    "case_configuration": {
+      "alpha_per_pa": 2.21e-08,
+      "axial_tilt_rad": 0.0,
+      "contact_modulus_pa": 113000000000.0,
+      "density_kg_m3": 850.0,
+      "domain_half_width_x_m": 0.0004013016588184171,
+      "end_relief_m": 2e-06,
+      "end_zone_fraction": 0.1,
+      "entrainment_m_s": 2.0,
+      "load_n": 100.0,
+      "maximum_physical_nodes": 20000,
+      "nx": 65,
+      "ny": 129,
+      "radius_x_m": 0.01,
+      "roelands_pressure_pa": 196000000.0,
+      "roller_length_m": 0.001,
+      "transport": "donor",
+      "viscosity_pa_s": 0.04,
+      "viscosity_reference_pa_s": 6.31e-05
+    },
+    "continuation_lineage": [],
+    "execution": {
+      "command": [
+        "ehl-finite-roller-runner",
+        "--case",
+        "symmetric-65x129"
+      ],
+      "execution_commit": "d1735e5073975fa614177219e9181eaf86e5f0ab",
+      "python_version": "3.12.9",
+      "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "untracked_paths": [],
+      "working_tree_clean": true
+    },
+    "initial_seed_state_sha256": "14bae091335d44ee9aa07528fca639cd29f02c12199bf9b74bea9b2d059ae4af",
+    "lineage_root": "fixture-lineage",
+    "schema_version": 1,
+    "seed": {
+      "function": "finite_roller_hertz_seed",
+      "kind": "hertz_initial_guess",
+      "parent": null,
+      "transfer": null
+    }
+  },
+  "state_artifact": {
+    "archive_sha256": "a4abc9adb2e548b037879337959145cadd01bbb492d0b66dc3cd93e033ab85e5",
+    "array_sha256": "ad67362dd15e5d1fe7e3af42e2e950cd1a76bb98c000641e20b0f41b31e27a7e",
+    "array_shape": [
+      16003
+    ],
+    "dtype": "float64",
+    "path": "accepted_state.npz",
+    "role": "accepted_root"
+  },
+  "status": "accepted_audited_root",
+  "transport_fraction": 0.0
+}

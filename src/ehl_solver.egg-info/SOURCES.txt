@@ -1,3 +1,4 @@
+MANIFEST.in
 README.md
 pyproject.toml
 src/ehl_solver/__init__.py
@@ -190,3 +191,6 @@ tests/test_transport_probes.py
 tests/test_turning_point.py
 tests/test_verification.py
 tests/test_visualization.py
+tests/fixtures/cpu_release_validation/accepted_checkpoint_000.npz
+tests/fixtures/cpu_release_validation/accepted_report.json
+tests/fixtures/cpu_release_validation/accepted_state.npz

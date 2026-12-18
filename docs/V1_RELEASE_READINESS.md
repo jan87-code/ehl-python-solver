@@ -9,6 +9,14 @@ product defined in [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md), not a claim that
 all research modes are ready to ship. Numerical root acceptance, spatial
 accuracy, provenance and experimental physical validation are distinct.
 
+**Follow-up (2026-12-18):** clean wheel installation was qualified only on
+Windows 11 / CPython 3.12.9. A CPU release-validation workflow now defines a
+clean Ubuntu build and a Windows/Ubuntu/macOS installation matrix, including
+source-distribution installation. Local Windows 3.12.9 wheel/sdist build,
+content verification and isolated-install smoke checks passed, but the
+hosted matrix has not yet run. This does not clear the release-CI gate or the
+independent physical-validation, application/data-contract or GUI blockers.
+
 ## Capability matrix
 
 | Capability | Implemented | Qualified evidence | Experimental or unsupported boundary |

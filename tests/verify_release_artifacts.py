@@ -1,0 +1,80 @@
+"""Verify required wheel/sdist contents for the CPU release workflow."""
+
+import argparse
+import tarfile
+import zipfile
+from email.parser import BytesParser
+from pathlib import Path, PurePosixPath
+
+FIXTURE_FILES = {
+    "tests/fixtures/cpu_release_validation/accepted_checkpoint_000.npz",
+    "tests/fixtures/cpu_release_validation/accepted_report.json",
+    "tests/fixtures/cpu_release_validation/accepted_state.npz",
+}
+
+
+def verify_artifacts(dist_dir):
+    wheel_files = list(dist_dir.glob("ehl_solver-*.whl"))
+    sdist_files = list(dist_dir.glob("ehl_solver-*.tar.gz"))
+    if len(wheel_files) != 1 or len(sdist_files) != 1:
+        raise ValueError("expected exactly one ehl-solver wheel and source distribution")
+
+    with zipfile.ZipFile(wheel_files[0]) as wheel:
+        names = set(wheel.namelist())
+        if "ehl_solver/finite_roller_qualification.py" not in names:
+            raise ValueError("wheel omits the installed report-only CPU auditor")
+        entry_points = next(
+            name for name in names if name.endswith(".dist-info/entry_points.txt")
+        )
+        if (
+            "ehl-qualify-finite-roller = "
+            "ehl_solver.finite_roller_qualification:main"
+        ) not in wheel.read(entry_points).decode("utf-8"):
+            raise ValueError("wheel omits the report-only qualification entry point")
+        metadata_path = next(name for name in names if name.endswith(".dist-info/METADATA"))
+        metadata = BytesParser().parsebytes(wheel.read(metadata_path))
+        requirements = metadata.get_all("Requires-Dist", [])
+        if any(
+            requirement.lower().startswith("torch")
+            and 'extra == "gpu"' not in requirement.lower()
+            for requirement in requirements
+        ):
+            raise ValueError("PyTorch must not be a default CPU dependency")
+        if not any(
+            requirement.lower().startswith("torch") and 'extra == "gpu"' in requirement
+            for requirement in requirements
+        ):
+            raise ValueError("PyTorch must remain available through the optional GPU extra")
+        print(f"Verified wheel: {wheel_files[0].name}")
+
+    with tarfile.open(sdist_files[0], "r:gz") as sdist:
+        members = sdist.getmembers()
+        names = {PurePosixPath(member.name).as_posix() for member in members}
+        relative_names = {
+            "/".join(PurePosixPath(name).parts[1:]) for name in names
+        }
+        missing = FIXTURE_FILES - relative_names
+        if missing:
+            raise ValueError(f"source distribution omits audit fixture files: {sorted(missing)}")
+        if not any(
+            name.endswith("/src/ehl_solver/finite_roller_qualification.py")
+            for name in names
+        ):
+            raise ValueError("source distribution omits the report-only CPU auditor")
+        if any(
+            PurePosixPath(name).is_absolute() or ".." in PurePosixPath(name).parts
+            for name in names
+        ):
+            raise ValueError("source distribution contains an unsafe archive path")
+        print(f"Verified source distribution: {sdist_files[0].name}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dist-dir", required=True, type=Path)
+    args = parser.parse_args()
+    verify_artifacts(args.dist_dir)
+
+
+if __name__ == "__main__":
+    main()

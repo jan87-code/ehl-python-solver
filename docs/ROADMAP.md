@@ -25,10 +25,12 @@ refinement or physical-parameter tuning.
 ### V1 readiness assessment
 
 [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md) assesses the solver at
-`c2ede009726256a1454f42d48926443c5c8fa445`. V1 is **blocked** by the
-circular numerical/physical evidence, shared application/data contract, GUI,
-clean installation and release-CI gates. Bounded line and roller results
-remain research modes outside the specified V1 product scope.
+`c2ede009726256a1454f42d48926443c5c8fa445`. V1 remains **blocked** by
+circular numerical/physical evidence, the shared application/data contract,
+GUI, and completion of the multi-platform release-CI gate. A clean Windows
+CPython 3.12.9 wheel installation is qualified; see the follow-up below.
+Bounded line and roller results remain research modes outside the specified
+V1 product scope.
 
 The CPU backend smoke check and tracked point-case configuration parsing
 passed. The 200 N `(ny,nx)=(33,49)` CPU CLI example accepted a root with
@@ -84,10 +86,39 @@ tree. Pip resolved NumPy 2.5.5, SciPy 1.18.1, Matplotlib 3.11.2 and Plotly
 
 Python 3.11/3.13, Linux, macOS, clean-machine installer distribution,
 GPU-install compatibility, source-distribution build/install and release CI
-remain untested. The source comparison/plotting example remains checkout-only. See
+were untested at that milestone. The source comparison/plotting example
+remains checkout-only. See
 [`INSTALLATION.md`](INSTALLATION.md) for the install steps and explicit
 support evidence. No expensive finite-roller solve, physics/tolerance change,
 or release tag was made.
+
+### CPU release-validation workflow (2026-12-18)
+
+Added `.github/workflows/cpu-release-validation.yml` for a clean-checkout
+wheel/sdist build and artifact-content verification on Ubuntu, followed by
+non-editable installs and CPU smoke checks outside the checkout on Windows
+Python 3.11/3.12/3.13, Ubuntu 3.12 and macOS 3.12. The installed checks cover
+console commands, case loading, float64 Hertz initialization, optional-Torch
+dependency separation and report-only CPU qualification using fixture files
+extracted from the built sdist. Ruff and focused packaging/qualification tests
+run in the build job; distributions and logs are retained as Actions
+artifacts for 14 days. CUDA and large EHL solves are not part of this
+workflow; each job is capped at 30 minutes.
+
+On the development Windows CPython 3.12.9 environment, wheel and sdist builds,
+artifact checks, and isolated external installs of both artifacts passed. Both
+installed auditors requalified the packaged fixture with valid provenance;
+CLI, CPU backend and lightweight case checks also passed. This local build
+used the active worktree, not a clean checkout. The hosted workflow matrix has
+not yet run, so Linux/macOS, Windows Python 3.11/3.13 and clean-runner behavior
+remain unverified. Do not treat the workflow definition or local smoke as a
+passed release-CI gate.
+
+The changed Python helpers pass Ruff and compile checks.
+`ruff check . --exclude .kilo` passes locally; unrestricted `ruff check .`
+still finds one E501 in the unrelated, untracked local `.kilo` tree. That tree
+is not part of the clean GitHub checkout. Full local `pytest -q` passed 1117
+tests with one skip and three existing PyTorch warnings.
 
 ## Shared contact geometry and dry-contact foundation (2026-11-19)
 
@@ -1317,8 +1348,8 @@ the physical model.
 - [x] Non-editable CPU wheel install and CLI/audit smoke on Windows 11,
   CPython 3.12.9; see the clean-install milestone above.
 - [ ] Release-grade CPU CI and supported-platform/Python installation matrix:
-  the current checkout contains no tracked `.github/workflows` definition;
-  external CI was not assessed.
+  workflow is implemented in `.github/workflows/cpu-release-validation.yml`;
+  hosted matrix results remain pending.
 - [x] Analytical Hertz reference and unit tests
 - [x] FFT linear convolution parity with direct CPU reference (generic kernel)
 - [x] Half-space elasticity: singularity-aware cell-integrated DC-FFT kernel

@@ -86,7 +86,24 @@ a compatibility wrapper for source checkouts and tests. The saved-state
 comparison/plotting script is still a checkout example, not an installed
 console command.
 
-This smoke test does not qualify clean installation across all declared Python
+At the time of this original smoke test, only a wheel build/install had been
+tested. It did not qualify clean installation across all declared Python
 versions or operating systems, a clean-machine Windows installer, GPU
-installation, or physical EHL validation. Only a wheel build/install was
-tested; a source-distribution build/install still needs a release check.
+installation, or physical EHL validation. Later source-distribution and
+workflow checks are recorded below.
+
+## CPU release-validation workflow
+
+The repository workflow at
+[`../.github/workflows/cpu-release-validation.yml`](../.github/workflows/cpu-release-validation.yml)
+builds the wheel and source distribution on a clean Ubuntu checkout, checks
+their contents, runs Ruff and focused packaging/audit tests, and installs
+both artifacts non-editably into separate temporary environments outside the
+checkout. Its matrix is Windows with Python 3.11/3.12/3.13, Ubuntu with 3.12,
+and macOS with 3.12. It runs only CPU smoke checks and uses the small,
+versioned accepted-root fixture extracted from the built source distribution;
+it does not run a large EHL solve or install PyTorch. Build distributions and
+per-platform qualification logs are uploaded as workflow artifacts for 14
+days. Each job has a 30-minute timeout. Passing this workflow will qualify
+those package/install checks only, not physical EHL validation or a desktop
+installer.

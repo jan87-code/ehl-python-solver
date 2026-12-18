@@ -18,6 +18,8 @@ from ehl_solver.cavitating_newton import (
 from ehl_solver.property_reynolds import _frozen_system, admissible
 from ehl_solver.property_warm import PropertyWarmSystem, WarmPropertyRoot
 
+FORCE_RELATIVE_GATE = 1e-8
+
 
 class PropertyLoadSystem:
     merit_slope = CavitatingNewtonSystem.merit_slope
@@ -391,7 +393,7 @@ def _solve_property_load_state(
                 admissible(
                     s.audit, s.pressure_pa, s.fractional_film_content, problem.pressure_scale_pa
                 )
-                and abs(s.load_n - target_load_n) / target_load_n <= 1e-8
+                and abs(s.load_n - target_load_n) / target_load_n <= FORCE_RELATIVE_GATE
             ):
                 return last
             if iteration == maximum_iterations:

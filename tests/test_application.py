@@ -159,6 +159,9 @@ def test_cooperative_cancellation_at_observer_keeps_checkpoint_unaccepted(tmp_pa
     saved = load_results(output)
     assert saved.classification == "cancelled_run"
     assert saved.archive_role == "incomplete_checkpoint"
+    from ehl_solver.gui import _saved_diagnostic_samples
+
+    assert _saved_diagnostic_samples(saved.report)[0][0] == 0
     with pytest.raises(ValueError, match="accepted numerical root"):
         application.load_run(output)
 
@@ -207,6 +210,15 @@ def test_shared_workflow_runs_existing_50n_case_and_reports_acceptance(tmp_path)
     assert events[0].status == "ready"
     assert events[0].iteration is None
     assert any(event.phase == "solver_iteration" for event in events)
+    states = [event for event in events if event.phase == "solver_iteration"]
+    for event, saved_state in zip(states, result.report["iterations"], strict=True):
+        assert event.mass_audit["relative_local_balance"] == (
+            saved_state["audit"]["relative_local_balance"]
+        )
+        assert event.relative_force_error == pytest.approx(
+            abs(saved_state["load_n"] / result.case.load_n - 1)
+        )
+        assert event.elapsed_seconds >= 0
     assert events[-1].phase == "finished"
     assert events[-1].status == result.status
     assert all(

@@ -196,6 +196,14 @@ is the only supported desktop target; macOS and other Python versions remain
 unverified. This does not qualify a packaged desktop installer or satisfy R3
 for V1.
 
+The **Convergence (partial)** tab now streams the existing Newton-state
+mass-balance, JFO complementarity and relative-force audits and their
+unchanged gates, and replays available saved state audits through the results
+reader. This is a partial milestone, not completion of live diagnostics:
+nonlinear L2, true GMRES/restart and line-search telemetry, RAM, complete
+failed/cancelled/interrupted histories, and their full qualification remain
+open. Rendering is throttled and does not change solver equations or gates.
+
 The ordinary workflow should require no terminal and no Python editing:
 
 | View | User action and information |

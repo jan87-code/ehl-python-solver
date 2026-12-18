@@ -12,6 +12,9 @@ from scipy.sparse import coo_matrix, diags, hstack, vstack
 from ehl_solver.cavitation import _solve_active_system
 from ehl_solver.rectilinear_cavitation import axis
 
+MASS_BALANCE_GATE = 1e-10
+JFO_COMPLEMENTARITY_GATE = 1e-10
+
 
 @dataclass(frozen=True)
 class PropertySolution:
@@ -72,9 +75,9 @@ def mass_audit(
 def admissible(audit, p, theta, pressure_scale_pa):
     return bool(
         audit["mass_maximum"] <= 1e-8
-        and audit["relative_local_balance"] <= 1e-10
-        and audit["relative_global_balance"] <= 1e-10
-        and audit["maximum_complementarity"] <= 1e-10
+        and audit["relative_local_balance"] <= MASS_BALANCE_GATE
+        and audit["relative_global_balance"] <= MASS_BALANCE_GATE
+        and audit["maximum_complementarity"] <= JFO_COMPLEMENTARITY_GATE
         and p.min() >= -1e-10 * pressure_scale_pa
         and theta.min() >= -1e-10
         and theta.max() <= 1 + 1e-10

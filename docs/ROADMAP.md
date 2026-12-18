@@ -4317,3 +4317,23 @@ Full Ruff reports a pre-existing error in the untracked `.kilo` tree; Ruff
 passes with that tree excluded. Larger grids, convergence and physical
 validation are not qualified by these tests. The standalone evaluation
 installation remains a separate build and is not automatically updated.
+
+## Partial Newton-state convergence view (2026-12-18)
+
+The point-contact GUI now receives the existing Newton-state local/global
+mass-balance and JFO complementarity audits and relative force error, displays
+them with their unchanged gates, and replays available state audits from saved
+result reports. Plot refreshes are throttled to four per second; exact zero,
+missing and invalid diagnostics are distinguished. The 50 N, 33x33 CPU worker
+and cancellation checkpoint tests exercise the supported path. On Windows,
+the full suite passed 1,173 tests with one skip; the focused suite passed 59.
+Full Ruff reports the pre-existing untracked `.kilo` violation; it passes with
+that tree excluded.
+
+**Still open:** live nonlinear L2 and independent GMRES true-residual
+telemetry; GMRES restart/freshness and line-search decisions; worker RAM;
+complete correction histories for cancellation, failure and forced
+interruption; and end-to-end qualification of the requested diagnostics tab.
+Existing checkpoints record Newton states, not every in-flight correction.
+The partial tab is not evidence that these missing metrics or full physical
+validation are qualified.

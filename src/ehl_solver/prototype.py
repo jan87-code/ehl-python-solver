@@ -22,7 +22,7 @@ from ehl_solver.elasticity import cell_integrated_kernel
 from ehl_solver.film_correlations import hamrock_dowson_point_contact
 from ehl_solver.geometry import CircularPointContactGeometry
 from ehl_solver.hertz import circular_point_contact
-from ehl_solver.property_load_newton import PropertyLoadSystem, verify_seed
+from ehl_solver.property_load_newton import FORCE_RELATIVE_GATE, PropertyLoadSystem, verify_seed
 from ehl_solver.property_reynolds import admissible, mass_audit
 
 DEFAULT_MAXIMUM_PHYSICAL_NODES = 20000
@@ -296,7 +296,7 @@ def audit_root(case, root):
     boundaries = np.r_[p[0], p[-1], p[:, 0], p[:, -1]]
     numerical = bool(
         admissible(mass, p, t, problem.pressure_scale_pa)
-        and abs(force / case.load_n - 1) <= 1e-8
+        and abs(force / case.load_n - 1) <= FORCE_RELATIVE_GATE
         and np.min(h) > problem.film_floor_m
         and np.all(boundaries == 0)
         and np.all(t[1:-1, 0] == 1)

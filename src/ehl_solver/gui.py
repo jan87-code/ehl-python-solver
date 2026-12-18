@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import math
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -20,6 +21,8 @@ from ehl_solver.application_worker import (
     ApplicationWorkerError,
     ApplicationWorkerEvent,
 )
+from ehl_solver.property_load_newton import FORCE_RELATIVE_GATE
+from ehl_solver.property_reynolds import JFO_COMPLEMENTARITY_GATE, MASS_BALANCE_GATE
 from ehl_solver.prototype import DEFAULT_MAXIMUM_PHYSICAL_NODES, PointContactCase
 from ehl_solver.results import SavedResult, load_results
 
@@ -168,6 +171,64 @@ def describe_worker_event(event: ApplicationWorkerEvent) -> str:
     return event.kind
 
 
+def _diagnostic_sample(iteration, audit, force_relative_error):
+    """Validate existing dimensionless audit values without replacing missing data."""
+    if type(iteration) is not int or iteration < 0 or not isinstance(audit, Mapping):
+        raise ValueError("invalid Newton diagnostic iteration or audit")
+    values = {}
+    for label, value in (
+        ("local mass", audit.get("relative_local_balance")),
+        ("global mass", audit.get("relative_global_balance")),
+        ("JFO complementarity", audit.get("maximum_complementarity")),
+        ("relative force", force_relative_error),
+    ):
+        if value is None:
+            values[label] = None
+        elif isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{label} diagnostic is not numeric")
+        elif not math.isfinite(value) or value < 0:
+            raise ValueError(f"{label} diagnostic must be finite and nonnegative")
+        else:
+            values[label] = float(value)
+    return iteration, values
+
+
+def _saved_diagnostic_samples(report):
+    rows = report.get("iterations")
+    if rows is None:
+        return []
+    if not isinstance(rows, (list, tuple)):
+        raise ValueError("saved Newton diagnostic history is not a list")
+    case = report.get("case")
+    target = case.get("load_n") if isinstance(case, Mapping) else None
+    result = []
+    for row in rows:
+        if not isinstance(row, Mapping):
+            raise ValueError("invalid saved Newton diagnostic record")
+        force = row.get("load_n")
+        relative = None
+        if force is not None and target is not None:
+            if (
+                isinstance(force, bool) or not isinstance(force, (int, float))
+                or isinstance(target, bool) or not isinstance(target, (int, float))
+                or not math.isfinite(force) or not math.isfinite(target) or target <= 0
+            ):
+                raise ValueError("invalid saved force or target load")
+            relative = abs(force / target - 1)
+        result.append(_diagnostic_sample(row.get("iteration"), row.get("audit"), relative))
+    if any(b[0] <= a[0] for a, b in zip(result, result[1:], strict=False)):
+        raise ValueError("saved Newton diagnostic iterations are not strictly ordered")
+    return result
+
+
+def _describe_diagnostic_sample(sample):
+    values = sample[1]
+    return "; ".join(
+        f"{label}: {'unavailable' if value is None else f'{value:.3e}'}"
+        for label, value in values.items()
+    )
+
+
 def describe_saved_result(result: SavedResult) -> str:
     schema = "legacy" if result.schema_version is None else str(result.schema_version)
     return "\n".join(
@@ -274,9 +335,15 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             self._plot_toolbar = None
             self._pressure_axes = None
             self._film_axes = None
+            self._diagnostic_samples = []
+            self._diagnostics_dirty = False
             self.setWindowTitle("EHL Solver - CPU Point Contact")
             self.resize(1100, 800)
             self._build_ui()
+            self._diagnostics_timer = QtCore.QTimer(self)
+            self._diagnostics_timer.setInterval(250)
+            self._diagnostics_timer.timeout.connect(self._refresh_diagnostics)
+            self._diagnostics_timer.start()
             self._populate_case(self._base_case)
             self.case_edits["maximum_physical_nodes"].setText(
                 str(self.settings.value("maximum_physical_nodes", DEFAULT_MAXIMUM_PHYSICAL_NODES))
@@ -372,8 +439,55 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
                 "Move the pointer over a field map to inspect physical coordinates."
             )
             self.plot_layout.addWidget(self.coordinate_label)
-            root_layout.addWidget(plot_group, 1)
+            tabs = QtWidgets.QTabWidget()
+            tabs.addTab(plot_group, "Results")
+            diagnostics = QtWidgets.QWidget()
+            diagnostic_layout = QtWidgets.QVBoxLayout(diagnostics)
+            self.diagnostic_status = QtWidgets.QLabel(
+                "No Newton diagnostics available. GMRES and nonlinear L2 are not streamed."
+            )
+            self.diagnostic_status.setWordWrap(True)
+            diagnostic_layout.addWidget(self.diagnostic_status)
+            self.diagnostic_figure = Figure(figsize=(7, 3))
+            self.diagnostic_axes = self.diagnostic_figure.subplots()
+            self.diagnostic_canvas = FigureCanvasQTAgg(self.diagnostic_figure)
+            diagnostic_layout.addWidget(self.diagnostic_canvas, 1)
+            tabs.addTab(diagnostics, "Convergence (partial)")
+            root_layout.addWidget(tabs, 1)
             self.setCentralWidget(central)
+
+        def _refresh_diagnostics(self):
+            if not self._diagnostics_dirty:
+                return
+            self._diagnostics_dirty = False
+            axes = self.diagnostic_axes
+            axes.clear()
+            for label in ("local mass", "global mass", "JFO complementarity", "relative force"):
+                points = [
+                    (iteration, values[label])
+                    for iteration, values in self._diagnostic_samples
+                    if values[label] is not None and values[label] > 0
+                ]
+                if points:
+                    axes.semilogy([p[0] for p in points], [p[1] for p in points], label=label)
+            axes.axhline(
+                MASS_BALANCE_GATE, color="grey", linestyle="--",
+                label=f"mass gate {MASS_BALANCE_GATE:.0e}",
+            )
+            axes.axhline(
+                JFO_COMPLEMENTARITY_GATE, color="orange", linestyle=":",
+                label=f"JFO gate {JFO_COMPLEMENTARITY_GATE:.0e}",
+            )
+            axes.axhline(
+                FORCE_RELATIVE_GATE, color="black", linestyle=":",
+                label=f"force gate {FORCE_RELATIVE_GATE:.0e}",
+            )
+            axes.set_yscale("log")
+            axes.set_xlabel("Newton state")
+            axes.set_ylabel("Dimensionless diagnostic")
+            axes.legend(fontsize="small")
+            self.diagnostic_figure.tight_layout()
+            self.diagnostic_canvas.draw_idle()
 
         def _node_limit(self):
             value = int(self.case_edits["maximum_physical_nodes"].text().strip())
@@ -465,6 +579,8 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
                 self.status_label.setText("Preflight blocked; correct the case or output path.")
                 return
             worker = self.workflow.worker
+            self._diagnostic_samples = []
+            self._diagnostics_dirty = True
             self._terminal_event_received = False
             self.run_button.setEnabled(False)
             self.cancel_button.setEnabled(True)
@@ -490,6 +606,46 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             self.event_log.appendPlainText(message)
             if event.kind == "progress" and event.progress is not None:
                 progress = event.progress
+                if progress.phase == "solver_iteration" and progress.mass_audit is not None:
+                    try:
+                        sample = _diagnostic_sample(
+                            progress.iteration, progress.mass_audit, progress.relative_force_error
+                        )
+                        if (
+                            self._diagnostic_samples
+                            and sample[0] <= self._diagnostic_samples[-1][0]
+                        ):
+                            raise ValueError(
+                                "Newton diagnostic iterations are not strictly ordered"
+                            )
+                        self._diagnostic_samples.append(sample)
+                        self._diagnostics_dirty = True
+                        missing = [
+                            label for label, value in sample[1].items() if value is None
+                        ]
+                        elapsed = progress.elapsed_seconds
+                        if (
+                            isinstance(elapsed, (int, float))
+                            and not isinstance(elapsed, bool)
+                            and math.isfinite(elapsed)
+                            and elapsed >= 0
+                        ):
+                            elapsed_text = f"{elapsed:.1f} s"
+                        else:
+                            elapsed_text = "unavailable"
+                        missing_text = (
+                            f" Missing: {', '.join(missing)}." if missing else ""
+                        )
+                        self.diagnostic_status.setText(
+                            f"Newton state {sample[0]}; CPU; elapsed "
+                            f"{elapsed_text}. "
+                            f"{_describe_diagnostic_sample(sample)}. "
+                            "GMRES, nonlinear L2 and RAM unavailable live; "
+                            "zero values are omitted from logarithmic plots."
+                            f"{missing_text}"
+                        )
+                    except ValueError as exc:
+                        self.diagnostic_status.setText(f"Invalid diagnostics: {exc}")
                 if progress.iteration is not None and progress.maximum_iterations:
                     self.progress_bar.setMaximum(progress.maximum_iterations)
                     self.progress_bar.setValue(progress.iteration)
@@ -568,6 +724,21 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
 
         def _display_result(self, result: SavedResult):
             self._result = result
+            try:
+                self._diagnostic_samples = _saved_diagnostic_samples(result.report)
+                latest = (
+                    f" Latest: {_describe_diagnostic_sample(self._diagnostic_samples[-1])}."
+                    if self._diagnostic_samples else " No saved Newton states are available."
+                )
+                self.diagnostic_status.setText(
+                    f"Saved Newton states: {len(self._diagnostic_samples)}; "
+                    "GMRES, nonlinear L2, timing and RAM are not available in this view. "
+                    f"Zero values are omitted from logarithmic plots.{latest}"
+                )
+            except ValueError as exc:
+                self._diagnostic_samples = []
+                self.diagnostic_status.setText(f"Invalid saved diagnostics: {exc}")
+            self._diagnostics_dirty = True
             self.result_status.setPlainText(
                 describe_saved_result(result)
                 + "\n"

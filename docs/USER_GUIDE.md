@@ -266,6 +266,20 @@ offscreen CI job checks the installed GUI/worker path without implying Linux
 desktop support. The optional GUI dependency does not affect CPU-only
 installation; see [INSTALLATION.md](INSTALLATION.md).
 
+The **Convergence (partial)** tab displays the existing dimensionless local
+and global mass-balance, JFO complementarity and relative-force diagnostics at
+Newton state boundaries, with their current gates. Live plots refresh at most
+four times per second. Exact zero values appear in the text but cannot be
+shown on logarithmic axes; missing or invalid values are identified explicitly.
+Opening a saved result replays any Newton-state audits already present in its
+verified report, including cancelled or interrupted runs where available.
+
+This is not yet a complete live diagnostics feature: nonlinear residual L2,
+live GMRES true residuals and restart/line-search events, memory usage and
+complete correction histories are not streamed or preserved by this view.
+An accepted Newton state is not the same as final independently audited root
+acceptance. This partial tab is not qualified for the full requested workflow.
+
 ## Reproduce the Ciulli saved-field diagnostics
 
 With the accepted local 513x513 archive available, create a **new** output

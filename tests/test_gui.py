@@ -6,11 +6,14 @@ import time
 import numpy as np
 import pytest
 
+from ehl_solver.application import ApplicationProgress
 from ehl_solver.application_worker import ApplicationWorkerError, ApplicationWorkerEvent
 from ehl_solver.gui import (
     GuiDependencyError,
     GuiWorkflow,
+    _diagnostic_sample,
     _qt_plugin_directory,
+    _saved_diagnostic_samples,
     build_point_case,
     create_main_window,
     describe_saved_result,
@@ -120,6 +123,70 @@ def test_case_form_uses_existing_validation():
 
     with pytest.raises(ValueError, match="Odd grids"):
         build_point_case({"nx": "32"}, _small_case())
+
+
+def test_diagnostic_samples_validate_order_and_do_not_invent_missing_values():
+    audit = {
+        "relative_local_balance": 1e-8,
+        "relative_global_balance": 0.0,
+        "maximum_complementarity": 1e-11,
+    }
+    sample = _diagnostic_sample(2, audit, None)
+    assert sample[1]["global mass"] == 0.0
+    assert sample[1]["relative force"] is None
+    assert _saved_diagnostic_samples({
+        "case": {"load_n": 50.0},
+        "iterations": [{"iteration": 2, "audit": audit, "load_n": 45.0}],
+    })[0][1]["relative force"] == pytest.approx(0.1)
+    with pytest.raises(ValueError, match="finite"):
+        _diagnostic_sample(1, {**audit, "relative_local_balance": float("nan")}, 0.0)
+    with pytest.raises(ValueError, match="invalid saved force"):
+        _saved_diagnostic_samples({
+            "case": {"load_n": 50.0},
+            "iterations": [{"iteration": 2, "audit": audit, "load_n": "invalid"}],
+        })
+    with pytest.raises(ValueError, match="strictly ordered"):
+        _saved_diagnostic_samples({
+            "case": {"load_n": 50.0},
+            "iterations": [
+                {"iteration": 1, "audit": audit, "load_n": 50.0},
+                {"iteration": 1, "audit": audit, "load_n": 50.0},
+            ],
+        })
+
+
+def test_gui_displays_live_audits_and_reports_invalid_order(tmp_path, monkeypatch):
+    app, qt = _qt_app(monkeypatch)
+    window = create_main_window(qt=qt)
+    audit = {
+        "relative_local_balance": 1e-8,
+        "relative_global_balance": 1e-9,
+        "maximum_complementarity": 1e-11,
+    }
+    event = ApplicationWorkerEvent(
+        "progress",
+        progress=ApplicationProgress(
+            phase="solver_iteration",
+            status="running",
+            iteration=0,
+            maximum_iterations=30,
+            mass_audit=audit,
+            relative_force_error=1e-3,
+            elapsed_seconds=1.0,
+        ),
+    )
+    try:
+        window._handle_worker_event(event)
+        assert len(window._diagnostic_samples) == 1
+        window._refresh_diagnostics()
+        assert window.diagnostic_axes.get_yscale() == "log"
+        assert "Newton state 0" in window.diagnostic_status.text()
+        window._handle_worker_event(event)
+        assert "strictly ordered" in window.diagnostic_status.text()
+        assert len(window._diagnostic_samples) == 1
+    finally:
+        window.close()
+        app.processEvents()
 
 
 def test_workflow_runs_existing_preflight_before_starting_worker(tmp_path):
@@ -647,6 +714,10 @@ def test_gui_runs_the_qualified_small_cpu_case_and_opens_its_bundle(tmp_path, mo
         assert window._plot_canvas is not None
         assert window._pressure_axes.get_title() == "Unfiltered pressure field"
         assert window._film_axes.get_title().startswith("Film-thickness field")
+        assert window._diagnostic_samples
+        assert "GMRES, nonlinear L2" in window.diagnostic_status.text()
+        window._refresh_diagnostics()
+        assert window.diagnostic_axes.get_yscale() == "log"
     finally:
         window.close()
         app.processEvents()

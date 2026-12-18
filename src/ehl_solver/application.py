@@ -76,6 +76,9 @@ class ApplicationProgress:
     force_n: float | None = None
     mass_maximum: float | None = None
     central_film_m: float | None = None
+    mass_audit: Mapping[str, float] | None = None
+    relative_force_error: float | None = None
+    elapsed_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -652,6 +655,16 @@ def run_case(
                 central_film_m=float(root.solution.film_thickness_m[
                     case.ny // 2, case.nx // 2
                 ]),
+                mass_audit={
+                    key: float(root.solution.audit[key])
+                    for key in (
+                        "relative_local_balance",
+                        "relative_global_balance",
+                        "maximum_complementarity",
+                    )
+                },
+                relative_force_error=abs(float(root.solution.load_n / case.load_n - 1)),
+                elapsed_seconds=time.perf_counter() - started,
             ),
         )
         if cancellation_requested is not None and cancellation_requested():

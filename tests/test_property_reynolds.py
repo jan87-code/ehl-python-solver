@@ -5,12 +5,29 @@ from ehl_solver.cavitation import solve_cavitating_reynolds
 from ehl_solver.constitutive import IsothermalFluid
 from ehl_solver.property_reynolds import (
     PropertyConvergenceError,
+    admissible,
     mass_flux_direction,
     mass_fluxes,
     solve_property_reynolds,
 )
 from examples.property_channel_reference import pressure_driven_channel
 from examples.run_farfield_budget import H0, LY, P_REF, RX, RY, L
+
+
+@pytest.mark.parametrize(
+    "field", ["relative_local_balance", "relative_global_balance", "maximum_complementarity"]
+)
+def test_original_mass_and_complementarity_gate_boundaries(field):
+    audit = {
+        "mass_maximum": 0.0,
+        "relative_local_balance": 0.0,
+        "relative_global_balance": 0.0,
+        "maximum_complementarity": 0.0,
+    }
+    audit[field] = 1e-10
+    assert admissible(audit, np.zeros(1), np.ones(1), 1.0)
+    audit[field] = np.nextafter(1e-10, np.inf)
+    assert not admissible(audit, np.zeros(1), np.ones(1), 1.0)
 
 
 @pytest.mark.parametrize("supply", [1.0, 0.9])

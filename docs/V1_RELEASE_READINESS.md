@@ -5,6 +5,12 @@ notes and release checklist, see
 [RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md). Its narrower scope
 does not complete or supersede the V1 gates below.
 
+The proposed dependency/license inventory and draft third-party notices are
+in [DEPENDENCY_LICENSE_INVENTORY.md](DEPENDENCY_LICENSE_INVENTORY.md) and
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Ownership, actual
+distribution modes, third-party notices and research-asset rights remain open;
+the documents do not authorize a release or select a project license.
+
 **Preview follow-up (2026-12-18):** the user accepted the local Windows GUI,
 including visualization and live diagnostics. All seven CPU release CI jobs
 passed for runtime commit `399f433d0431aa141419f6a6798149b9b513d769`.

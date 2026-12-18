@@ -6,6 +6,13 @@ all seven CI jobs. Distribution rights and ownership remain unresolved.
 This is a proposed limited research preview, not the physically validated V1
 product; no release has been made.
 
+**Licensing audit follow-up:** see
+[DEPENDENCY_LICENSE_INVENTORY.md](DEPENDENCY_LICENSE_INVENTORY.md) and the
+draft [third-party notices](../THIRD_PARTY_NOTICES.md). They inventory
+observed Windows environments and identify Qt, PyTorch/native, research-data,
+fixture and ownership questions, but are not a complete legal clearance or
+an artifact-specific notice bundle. No project license has been selected.
+
 ## Current release-readiness report
 
 The assessed runtime and user-evaluation wheel were built from

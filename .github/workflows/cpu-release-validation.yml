@@ -130,6 +130,12 @@ jobs:
         with:
           name: ehl-cpu-distributions
           path: ${{ runner.temp }}/dist
+      - name: Install Qt offscreen runtime libraries
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
       - name: Install the built wheel and run installed GUI smoke tests
         shell: bash
         run: |

@@ -74,6 +74,8 @@ PYTHONPATH=src .venv/bin/python -m ehl_solver.prototype_cli --case cases/my_case
 After a normal project installation, `ehl-run --case cases/my_case.json
 --output results/my_case_run_001` provides the same interface. The module
 command above works directly in the current workspace.
+Clean installation instructions and CPU/GPU support evidence are in the
+[installation guide](INSTALLATION.md).
 
 Every run needs a **new output directory**. For another trial use
 `results/my_case_run_002`, preserving the first run for comparison. The program

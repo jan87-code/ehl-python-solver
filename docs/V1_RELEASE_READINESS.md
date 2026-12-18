@@ -1,9 +1,10 @@
 # V1 release-readiness assessment
 
-**Decision: blocked. Do not tag V1.** The assessed solver revision is
-`c2ede009726256a1454f42d48926443c5c8fa445` on `develop`; this assessment
-adds documentation corrections without changing that solver. Package
-`0.1.0` remains a research prototype. The gate is the circular point-contact
+**Decision: blocked. Do not tag V1.** The capability and evidence assessment
+began at solver revision `c2ede009726256a1454f42d48926443c5c8fa445` on
+`develop`; the subsequent packaging milestone adds an installed audit command
+without changing EHL physics or acceptance gates. Package `0.1.0` remains a
+research prototype. The gate is the circular point-contact
 product defined in [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md), not a claim that
 all research modes are ready to ship. Numerical root acceptance, spatial
 accuracy, provenance and experimental physical validation are distinct.
@@ -77,7 +78,7 @@ points, **not** interpolation ranges or physical-validation guarantees.
 | Configuration | Tracked 50 N/200 N JSON files parse as `PointContactCase`; explicit SI validation and budgets exist. The roller has a separate case adapter. | A common versioned application schema, migration and unit-facing GUI are not qualified. |
 | Preflight | Roller geometry, grid, boundary, configured workspace and host-memory findings are advisory except existing hard workspace guards. The tested default case returned a host-memory warning; other findings passed. | Sampling thresholds and SuperLU estimates are heuristics, not EHL support predictions. Live checks do not measure free commit or CUDA memory. Point CLI has input/workspace checks, not the same roller preflight. |
 | Execute | The tracked 200 N CPU case ran at `(ny,nx)=(33,49)` and reported an accepted numerical root with 104.878/436.669 nm minimum/central film; the standalone execution test also passed. A clean-commit 65x129 roller run and same-grid parent transfer are recorded in [ROADMAP.md](ROADMAP.md#reproducible-finite-roller-execution-and-saved-state-qualification-2026-12-17). | Results are finite-grid roots, not physical accuracy. Complete shared progress, cancellation and cross-platform installation are not qualified. |
-| Independent audit | Point `load_run` re-audits accepted seeds; roller report-only qualification rechecks CPU physics, roles, hashes and parent-transfer replay. Both saved 65x129 roots were requalified in this assessment with valid provenance. | Historical larger roller roots may lack complete provenance. Transfer replay requires matching source and may depend on platform/dependencies. |
+| Independent audit | Point `load_run` re-audits accepted seeds; installed `ehl-qualify-finite-roller` rechecks CPU physics, roles, hashes and parent-transfer replay. Both saved 65x129 roots were requalified from outside the checkout with valid provenance. | Historical larger roller roots may lack complete provenance. Transfer replay requires matching source and may depend on platform/dependencies. |
 | Postprocess | Both small saved roots were re-audited together and produced JSON, axial load CSV and comparison plots. Numerical/provenance status and `physical_validation: not_established` remain explicit. | Thresholded support is diagnostic, not a converged boundary prediction. Bundled portable cross-install reopening is not established. |
 
 Tracked inputs, scripts, tests and documentation are available in a checkout;
@@ -103,8 +104,8 @@ python -m ehl_solver.finite_roller_preflight
 python -m ehl_solver.prototype_cli --case cases\circular_200n.json --output "$out\point" --no-plots
 $parent = 'results\finite_roller_provenance_e2e_20261217_1421\A_symmetric_65x129\A_symmetric_65x129_report.json'
 $child = 'results\finite_roller_provenance_e2e_20261217_1421\B_plus_parent_transfer_65x129\B_plus_parent_transfer_65x129_report.json'
-python -m examples.qualify_finite_roller_saved_state --report $parent --output "$out\parent_qualification.json"
-python -m examples.qualify_finite_roller_saved_state --report $child --output "$out\child_qualification.json"
+ehl-qualify-finite-roller --report $parent --output "$out\parent_qualification.json"
+ehl-qualify-finite-roller --report $child --output "$out\child_qualification.json"
 python -m examples.postprocess_finite_roller_saved_states --report $parent --report $child --output-dir "$out\roller_comparison"
 ```
 
@@ -113,8 +114,20 @@ gates; `(ny,nx)=(33,49)` reference central/minimum film is approximately 436.669
 nm. The roller qualifications should report
 `independently_requalified_accepted_root` and valid provenance. Each command
 must succeed; a warning or absent artifact must not be interpreted as an
-accepted result. The examples modules above require a source checkout, and
-the commands are not evidence of a clean installation.
+accepted result. The installed audit command is available from the package;
+the postprocessing comparison module remains a source-checkout example.
+
+Packaging verification used a fresh non-editable wheel installation outside
+the checkout, with PyTorch absent. `ehl-check --backend numpy`,
+`ehl-run --help`, JSON case construction, a 33x33 50 N `ehl-run` accepted
+root, and `ehl-qualify-finite-roller` re-audits of the saved 65x129 parent
+and child all passed. The root passed its independent numerical audit;
+`physical_validation_complete` remained false. See
+[INSTALLATION.md](INSTALLATION.md) for scope and platform limitations.
+Python 3.11/3.13, Linux, macOS, clean-machine installer distribution,
+GPU-install compatibility and release CI remain untested.
+The full suite passed 1116 tests with one skip and three PyTorch warnings;
+Ruff passed excluding the unrelated untracked `.kilo` E501.
 
 Validation in this worktree: `pytest -q` passed 1113 tests with one skip and
 three PyTorch warnings. Full `ruff check .` reported a pre-existing E501 in
@@ -135,10 +148,12 @@ the untracked `.kilo` tree; `ruff check . --exclude .kilo` passed.
    not establish this contract.
 3. **R3 — GUI:** implement and verify the planned shared-core desktop workflow,
    including units, run/cancel, saved results and CLI/GUI parity.
-4. **R4 — installation and user evidence:** verify clean supported-platform
-   installations, ship reproducible examples and portable qualification
-   artifacts, and complete the final CLI/GUI walkthrough. A local Windows
-   executable smoke test is not a clean-machine distribution test.
+4. **R4 — installation and user evidence (partially addressed):** the 0.1.0
+   CPU wheel and entry points pass a fresh Windows 11 / CPython 3.12.9
+   installation smoke, including a small accepted CPU case and installed
+   report-only audit. Verify other declared Python/platform combinations,
+   clean-machine Windows executable distribution, portable qualification
+   artifacts and the final CLI/GUI walkthrough.
 5. **R5 — release checks:** establish clean full CPU CI and Ruff, failure,
    cancellation, migration and reproducibility checks, reviewed release
    notes and artifacts. No tracked `.github/workflows` definition is present

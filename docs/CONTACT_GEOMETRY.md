@@ -642,11 +642,16 @@ previous saved starter report at displayed precision.
 The independently regenerated
 [`qualification report`](../results/finite_roller_provenance_e2e_20261217_1421/A_symmetric_65x129/independent_qualification_hash_checked.json)
 records `independently_requalified_accepted_root`, numerical acceptance,
-valid provenance and a clean execution tree. The report-only command is:
+valid provenance and a clean execution tree. The installed report-only command is:
 
 ```powershell
-python examples/qualify_finite_roller_saved_state.py --report <case_report.json> --output <qualification.json>
+ehl-qualify-finite-roller --report <case_report.json> --output <qualification.json>
 ```
+
+The equivalent source-checkout wrapper is
+`python examples/qualify_finite_roller_saved_state.py`. The qualification
+implementation is included in the wheel; the input reports and state/parent
+artifacts are not bundled with it.
 
 Qualification now rejects a modified accepted archive even when supplied via
 an alternate path, and rejects a provenance-bearing accepted archive if its

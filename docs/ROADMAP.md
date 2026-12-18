@@ -49,6 +49,46 @@ PyTorch warnings. `ruff check .` reported the pre-existing E501 in the
 untracked `.kilo` tree; `ruff check . --exclude .kilo` passed. No solver
 physics or acceptance gates changed.
 
+### Clean CPU wheel installation and report-only audit (2026-12-18)
+
+The package metadata already separated CPU requirements (NumPy, SciPy,
+Matplotlib and Plotly) from optional PyTorch under the `gpu` extra, and
+declared Python `>=3.11`. A fresh CPython 3.12.9 environment revealed that
+the report-only finite-roller qualification utility was only an
+`examples/` checkout script and had no installed command. The implementation
+now lives in `ehl_solver.finite_roller_qualification`; a compatibility wrapper
+preserves the source example and tests, and `ehl-qualify-finite-roller` is a
+packaged entry point. CPU physics and acceptance are unchanged.
+
+A non-editable `ehl_solver-0.1.0-py3-none-any.whl` was built and installed
+into a new Windows 11 / CPython 3.12.9 virtual environment outside the source
+tree. Pip resolved NumPy 2.5.5, SciPy 1.18.1, Matplotlib 3.11.2 and Plotly
+7.2.0; PyTorch was absent. From a separate working directory:
+
+- `ehl-check --backend numpy`, `ehl-run --help` and
+  `ehl-qualify-finite-roller --help` passed.
+- The tracked 50 N `(ny,nx)=(33,33)` JSON loaded as a `PointContactCase`.
+- Installed `ehl-run` accepted the small 50 N root at 241.738 nm minimum
+  and 484.818 nm central film; its independent numerical audit passed.
+  The report correctly retained `physical_validation_complete=false`.
+- Installed report-only audits of the saved 65x129 symmetric parent and
+  +0.25 mrad child each returned
+  `independently_requalified_accepted_root`, with passing CPU audits and
+  provenance checks.
+- `tests/test_packaging_metadata.py`, qualification and reporting tests
+  passed 14 cases; this test asserts the Python floor, optional dependency
+  boundary, entry-point targets and checkout wrapper.
+- Full `pytest -q` passed 1116 tests with one skip and three PyTorch warnings.
+  `ruff check . --exclude .kilo` passed; the unrestricted command still
+  reports the unrelated pre-existing untracked `.kilo` E501.
+
+Python 3.11/3.13, Linux, macOS, clean-machine installer distribution,
+GPU-install compatibility and release CI remain untested. The source
+comparison/plotting example remains checkout-only. See
+[`INSTALLATION.md`](INSTALLATION.md) for the install steps and explicit
+support evidence. No expensive finite-roller solve, physics/tolerance change,
+or release tag was made.
+
 ## Shared contact geometry and dry-contact foundation (2026-11-19)
 
 The frozen circular EHL baseline is tagged
@@ -387,7 +427,9 @@ carry an explicit accepted-root, unaccepted-final-state or
 intermediate-checkpoint role. Parent hash/status mismatches are rejected.
 The report-only `examples/qualify_finite_roller_saved_state.py` independently
 reconstructs the CPU qualification audit and validates new provenance without
-running Newton or changing EHL physics.
+running Newton or changing EHL physics. It is now also available as the
+installed `ehl-qualify-finite-roller` entry point; packaging evidence is
+recorded in the clean-install milestone above.
 
 The existing accepted `+0.5 mrad`, 769x577 root passes the repeated CPU
 audit, but its original report lacks commit, parent hashes and full case
@@ -1263,16 +1305,20 @@ bundled 50 N example case. It reported `accepted_numerical_root` and produced
 inspection found no Torch modules; this is a CPU-only executable.
 
 This only verifies the local build environment, not a clean Windows machine.
-Before distribution, repeat the build in a clean supported Python environment
-and test the executable on a clean Windows installation. This runtime/package
+The later clean CPU wheel check is recorded in the V1 readiness/package
+milestone above, but did not re-test this bundled executable. Before
+distribution, repeat the build in a clean supported Python environment and
+test the executable on a clean Windows installation. This runtime/package
 gate is separate from the scientific v1 gate; an executable does not validate
 the physical model.
 
 
 - [x] Python packaging, Codex guidance and optional GPU backend
-- [ ] Release-grade CPU CI and clean installation validation: the current
-  checkout contains no tracked `.github/workflows` definition; external CI
-  was not assessed.
+- [x] Non-editable CPU wheel install and CLI/audit smoke on Windows 11,
+  CPython 3.12.9; see the clean-install milestone above.
+- [ ] Release-grade CPU CI and supported-platform/Python installation matrix:
+  the current checkout contains no tracked `.github/workflows` definition;
+  external CI was not assessed.
 - [x] Analytical Hertz reference and unit tests
 - [x] FFT linear convolution parity with direct CPU reference (generic kernel)
 - [x] Half-space elasticity: singularity-aware cell-integrated DC-FFT kernel

@@ -1,0 +1,91 @@
+# CPU installation and optional GPU support
+
+## Supported Python and platform evidence
+
+Package metadata requires Python **3.11 or newer**. This is the declared
+minimum, not a claim that every Python release or operating system has been
+qualified. A clean, non-editable wheel installation was exercised on Windows
+11 with CPython 3.12.9 (64-bit). No equivalent clean installation test has
+been run on Linux, macOS, Python 3.11, or Python 3.13+. The source uses
+platform-neutral Python/NumPy/SciPy interfaces, but platform support beyond
+the tested Windows environment remains unverified.
+
+## Clean CPU installation
+
+Create a fresh environment and install the wheel or source distribution.
+PyTorch and GPU drivers are not required for CPU use.
+
+Windows PowerShell:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install .
+ehl-check --backend numpy
+ehl-run --help
+ehl-qualify-finite-roller --help
+```
+
+Linux/macOS shell:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install .
+ehl-check --backend numpy
+ehl-run --help
+ehl-qualify-finite-roller --help
+```
+
+`ehl-run` accepts a caller-owned SI JSON case file and writes to a new result
+directory. `ehl-qualify-finite-roller` independently audits a saved report and
+state without running Newton; the report, state and any parent-lineage
+artifacts must already be available to the user. The audit command does not
+include sample EHL result archives in the package.
+
+The CPU installation requires NumPy, SciPy, Matplotlib and Plotly. Plotly is
+currently a required dependency because the point-run CLI imports the optional
+interactive-plot module at startup. `pytest` and Ruff are in the `dev` extra.
+PyTorch is separate under the `gpu` extra; installing it alone does not install
+a CUDA/ROCm driver or guarantee a compatible GPU build.
+
+## Optional PyTorch GPU setup
+
+CPU operation is the reference and needs no PyTorch. For a GPU, first check
+the operating system, device, driver and supported PyTorch builds. Use the
+official [PyTorch installation selector](https://pytorch.org/get-started/locally/)
+to install the matching wheel. The project extra is available as
+`python -m pip install ".[gpu]"`, but it does not select or validate a
+hardware-specific CUDA/ROCm runtime; when the selector requires a special
+index or wheel command, follow that command instead.
+
+The documented optional NVIDIA environment is Windows 11, CPython 3.12.9,
+PyTorch 2.11.0+cu128, CUDA runtime 12.8, driver 596.71 and an RTX A2000
+Laptop GPU. Only the listed operators/solver paths have evidence there; this
+is not qualification of a fully GPU-resident JFO solver. See the GPU section
+in [README.md](../README.md) for backend scope and parity notes.
+
+## Verified clean-wheel smoke
+
+For the packaging milestone, a fresh virtual environment outside the source
+checkout installed the built `ehl_solver-0.1.0-py3-none-any.whl` and resolved
+CPU dependencies without PyTorch. From a separate working directory, the
+installed `ehl-check` smoke command, `ehl-run --help`, JSON-to-`PointContactCase`
+configuration loading, and the report-only audits of the saved 65x129
+finite-roller parent and child all passed. Their independent CPU audits and
+provenance checks passed. The audit used report/state files from the existing
+local results directory; those files are not included in the wheel.
+The tested wheel SHA-256 was
+`cd03d39b464e2194abb766860ec852f4409367d76cebc69fa0af9450aaf775d9`.
+
+The new wheel console script makes the audit implementation available after
+installation. The `examples/qualify_finite_roller_saved_state.py` path remains
+a compatibility wrapper for source checkouts and tests. The saved-state
+comparison/plotting script is still a checkout example, not an installed
+console command.
+
+This smoke test does not qualify clean installation across all declared Python
+versions or operating systems, a clean-machine Windows installer, GPU
+installation, the full release CI matrix, or physical EHL validation.

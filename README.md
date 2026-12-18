@@ -50,6 +50,8 @@ blocked release gate and evidence-limited capabilities.
 See [prototype usage](docs/PROTOTYPE.md) and
 [validation results](docs/PROTOTYPE_VALIDATION.md) for refinement commands,
 limits, physical conventions and default-stencil rationale.
+See [installation and backend support](docs/INSTALLATION.md) for the tested
+clean CPU wheel installation and optional GPU requirements.
 
 ## GPU setup
 First verify compatibility of your specific GPU model, driver, kernel and PyTorch wheel:

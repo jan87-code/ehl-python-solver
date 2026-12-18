@@ -1,1 +1,2 @@
+prune tests
 recursive-include tests/fixtures/cpu_release_validation *.json *.npz

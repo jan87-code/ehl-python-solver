@@ -4294,3 +4294,10 @@ for merge or tagging: exact-release-commit CI, distribution rights, and
 release/artifact review remain open. This narrow preview would not complete
 the physical-validation or broader V1 product gates. No solver physics,
 acceptance gate or baseline was changed for the assessment.
+
+The follow-up release audit found that candidate run #12 failed after its
+macOS job was cancelled without executing; the reason is not established.
+The source distribution now excludes development test scripts while retaining
+the three required audit fixtures. Rights and exact-final-commit CI remain
+open; see the gate and third-party inventory in
+[RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md).

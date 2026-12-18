@@ -3,6 +3,13 @@ import re
 import tomllib
 from pathlib import Path
 
+import pytest
+from verify_release_artifacts import (
+    FIXTURE_FILES,
+    _check_excluded_directories,
+    _check_sdist_test_files,
+)
+
 from ehl_solver.finite_roller_qualification import qualify_saved_state
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -64,3 +71,19 @@ def test_cpu_release_fixture_reaudits_as_provenance_complete_root():
     assert qualification["status"] == "independently_requalified_accepted_root"
     assert qualification["independent_cpu_audit_passed"] is True
     assert qualification["provenance_valid"] is True
+
+
+def test_sdist_includes_only_qualification_fixture_from_tests():
+    _check_sdist_test_files(FIXTURE_FILES | {"src/ehl_solver/__init__.py"})
+    with pytest.raises(ValueError, match="omits audit fixture"):
+        _check_sdist_test_files(set())
+    with pytest.raises(ValueError, match="includes development test files"):
+        _check_sdist_test_files(FIXTURE_FILES | {"tests/test_local.py"})
+
+
+def test_distribution_rejects_local_result_and_environment_directories():
+    _check_excluded_directories({"ehl_solver/results.py", "src/ehl_solver/__init__.py"})
+    with pytest.raises(ValueError, match="excluded paths"):
+        _check_excluded_directories({"results/private.npz"})
+    with pytest.raises(ValueError, match="excluded paths"):
+        _check_excluded_directories({"src/.venv/package.py"})

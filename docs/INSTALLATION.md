@@ -45,6 +45,13 @@ state without running Newton; the report, state and any parent-lineage
 artifacts must already be available to the user. The audit command does not
 include sample EHL result archives in the package.
 
+The wheel and source distribution do not include the tracked example cases
+or full documentation. Obtain them from a checkout of the matching source
+revision. The sdist intentionally retains only the small qualification
+fixtures under `tests/`, not the development test scripts. Distribution
+rights and final release approval remain open; see
+[RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md).
+
 The CPU installation requires NumPy, SciPy, Matplotlib and Plotly. Plotly is
 currently a required dependency because the point-run CLI imports the optional
 interactive-plot module at startup. `pytest` and Ruff are in the `dev` extra.

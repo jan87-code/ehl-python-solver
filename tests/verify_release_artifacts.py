@@ -11,6 +11,38 @@ FIXTURE_FILES = {
     "tests/fixtures/cpu_release_validation/accepted_report.json",
     "tests/fixtures/cpu_release_validation/accepted_state.npz",
 }
+EXCLUDED_DIRECTORIES = {
+    ".git",
+    ".kilo",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".venv",
+    "__pycache__",
+    "build",
+    "dist",
+    "results",
+}
+
+
+def _check_excluded_directories(relative_files):
+    unexpected = {
+        name
+        for name in relative_files
+        if EXCLUDED_DIRECTORIES.intersection(PurePosixPath(name).parts[:-1])
+    }
+    if unexpected:
+        raise ValueError(f"distribution includes excluded paths: {sorted(unexpected)}")
+
+
+def _check_sdist_test_files(relative_files):
+    missing = FIXTURE_FILES - relative_files
+    if missing:
+        raise ValueError(f"source distribution omits audit fixture files: {sorted(missing)}")
+    unexpected = {name for name in relative_files if name.startswith("tests/")} - FIXTURE_FILES
+    if unexpected:
+        raise ValueError(
+            f"source distribution includes development test files: {sorted(unexpected)}"
+        )
 
 
 def verify_artifacts(dist_dir):
@@ -21,6 +53,7 @@ def verify_artifacts(dist_dir):
 
     with zipfile.ZipFile(wheel_files[0]) as wheel:
         names = set(wheel.namelist())
+        _check_excluded_directories({name for name in names if not name.endswith("/")})
         if "ehl_solver/gui.py" not in names:
             raise ValueError("wheel omits the optional desktop GUI module")
         if "ehl_solver/finite_roller_qualification.py" not in names:
@@ -63,12 +96,13 @@ def verify_artifacts(dist_dir):
     with tarfile.open(sdist_files[0], "r:gz") as sdist:
         members = sdist.getmembers()
         names = {PurePosixPath(member.name).as_posix() for member in members}
-        relative_names = {
-            "/".join(PurePosixPath(name).parts[1:]) for name in names
+        relative_files = {
+            "/".join(PurePosixPath(member.name).parts[1:])
+            for member in members
+            if member.isfile()
         }
-        missing = FIXTURE_FILES - relative_names
-        if missing:
-            raise ValueError(f"source distribution omits audit fixture files: {sorted(missing)}")
+        _check_excluded_directories(relative_files)
+        _check_sdist_test_files(relative_files)
         if not any(
             name.endswith("/src/ehl_solver/finite_roller_qualification.py")
             for name in names

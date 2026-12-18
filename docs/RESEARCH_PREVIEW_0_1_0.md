@@ -3,8 +3,95 @@
 **Assessment, 2026-12-18: not yet ready to merge or tag.** This is a
 proposed limited research preview, not the physically validated V1 product.
 The scope and notes below are drafts for review; no release has been made.
-The assessed `develop` revision before this documentation update is
-`e5187edeb86818bb49783bb2c1bf5226213f1d7f`.
+The first assessment covered
+`e5187edeb86818bb49783bb2c1bf5226213f1d7f`; the follow-up audit identifies
+its own starting revision below.
+
+## Release-gate audit, 2026-12-18
+
+**Decision: blocked; not ready for release approval.** The assessed starting
+revision is `6bd3df5220318d685e2a1f09bb9f8e4263216e29`. The packaging
+and report changes following that revision form a new candidate and must
+be rechecked at its own commit. This is an engineering audit, not a legal
+opinion or proof of ownership.
+
+| Requirement | Status | Evidence or action |
+| --- | --- | --- |
+| Exact-commit CI | **Failed** for starting revision | [Run #12](https://github.com/jan87-code/ehl-python-solver/actions/runs/50283611342) passed build, Ubuntu GUI, Ubuntu CPU and all three Windows CPU jobs; macOS 3.12 was cancelled without a runner or steps and its log endpoint returned 404. The workflow concluded failure. The reason for cancellation is unknown; rerun and pass all seven jobs for the final candidate. Earlier [run #10](https://github.com/jan87-code/ehl-python-solver/actions/runs/50279587761) passed on a different commit. |
+| Project rights | **Unresolved** | No tracked project license, copyright notice, ownership statement or wheel license metadata was found. Git authorship alone does not establish ownership or a grant. The rights holder must approve distribution terms and record them; do not infer a license. |
+| Third-party rights | **Unresolved** | The dependency and asset inventory below identifies sources, but the distributor must review the exact resolved distributions, licenses, notices, attribution and distribution mode. |
+| Artifact build and contents | **Partial** | Clean-export Windows/Python 3.12 builds succeeded and the repository artifact verifier passed. The initial sdist contained development test scripts; the revised manifest excludes them while retaining the three intentional audit fixtures required by CI. Isolated Windows wheel and sdist installs and report-only fixture audits passed for the revised build. The final committed tree and its actual CI artifacts still need separate inspection and retention. |
+| Private/development data | **Partial** | The revised archives contain no named local results, environments, caches, `cases`, `docs` or `examples` directories. Common text-marker scans found no private-key headers, credential assignments or Windows user paths in the inspected pre-change archives; fixture provenance was also checked for common markers. Such scans do not prove absence of private information or establish permission to distribute the fixtures. CI now rejects the named local directories and non-fixture test files. |
+| Metadata and entry points | **Pass, inspected build** | Version `0.1.0`, Python `>=3.11`, CPU requirements, GUI/GPU extras and all four entry points matched the declarations. Project license metadata is absent, as reported above. |
+| Local GUI and numerical evidence | **Pass within stated scope** | Prior non-editable Windows GUI testing and its accepted 50 N bundle, cancellation/failure/cleanup checks, and independently audited numerical status remain as documented below. They do not establish physical validation. |
+| Docs, examples and release notes | **Partial** | The scope and draft below were reviewed against the implementation evidence. Wheel/sdist do not include the tracked cases, examples or full documentation; obtain the matching checkout separately. Approval of the draft, rights review of that checkout and final artifact custody remain open. |
+| Final approval, merge and tag | **Not authorized** | Reviewers must approve the limited scope, artifacts and rights after all gates pass. No merge, tag or publication has been performed. |
+
+### Distribution and rights inventory
+
+* **Project and contributors:** the tracked repository has multiple commit
+  authors, but no project-wide license or documented ownership grant was
+  found. The rights holder must verify employee/contributor and any
+  third-party contributions before selecting terms and including the
+  appropriate license and notices in both artifacts.
+* **CPU dependencies:** NumPy, SciPy, Matplotlib and Plotly are independently
+  installed dependencies, not embedded copies in the project wheel. A clean
+  Windows CPU smoke resolved additional transitive packages, including
+  contourpy, cycler, fonttools, kiwisolver, narwhals, packaging, Pillow,
+  pyparsing, python-dateutil and tzdata. Their versions and licenses can
+  change because requirements are not locked. Review the actual deployed
+  wheels, bundled native libraries and notices; a list of top-level licenses
+  is not a complete third-party bill of materials.
+* **PySide6/Qt:** GUI installation separately resolves
+  `PySide6-Essentials` and `shiboken6`. The locally installed 6.8.3
+  distributions declare LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only;
+  other versions or commercial distributions may differ. Official
+  [Qt for Python licensing](https://doc.qt.io/qtforpython-6/commercial/index.html)
+  distinguishes community and commercial distributions; the
+  [Qt licensing guide](https://doc.qt.io/qt-6/licensing.html) notes
+  component-specific and third-party terms. Determine the applicable
+  licensing route and fulfill its obligations for the intended distribution;
+  optional installation alone is not evidence of compliance.
+* **Reference data:** the tracked Ciulli Figure 13 CSV is a locally
+  digitized adaptation, not author-supplied data. [Crossref's publisher
+  metadata](https://api.crossref.org/works/10.1155/2008/325187) lists
+  CC BY 3.0 for the article's version of record; the CSV itself has no
+  embedded attribution or license notice. The repository documentation cites
+  the paper and explains the digitization, but a distributor should verify
+  attribution, changes and applicable terms. The Cameron/Gohar records and
+  other published-reference descriptions require separate review; one
+  article's license does not cover them. These records and the CSV are not in
+  the inspected wheel or sdist, but are in the tracked checkout.
+* **Fixtures, docs, images and examples:** the sdist intentionally contains
+  three finite-roller numerical audit fixtures; their report records a
+  source commit, but that is not proof of distribution rights. Neither
+  inspected distribution contains the tracked result PNG, CSV, full docs or
+  examples. The checkout has one tracked result PNG and metadata, 25 docs
+  files and 104 example files; origins and permissions have not been
+  established file by file. GitHub-generated source archives may include
+  tracked checkout content beyond the Python sdist. Review those assets and
+  any quoted or adapted third-party material before distributing them.
+
+### Inspected pre-commit build
+
+The revised build was made from a clean Git export of `6bd3df5` with the
+modified `MANIFEST.in` overlaid, not from a final release commit. Its wheel
+SHA-256 was
+`2ccb7db318169ab5d3bc46fe09100bac96c4d63191e68c7a406b1375d217e540`;
+its sdist SHA-256 was
+`f314265f92cd850e58620b1de8b19f18c6a89c46cbfb50358d5d1cb123421cf9`.
+These hashes identify this local build only, not the hosted CI artifacts or a
+future release build. The old sdist is rejected by the new test-file guard;
+the revised wheel and sdist passed verification and non-editable Windows
+CPU installation, case-loading and report-only fixture audit. Rebuild and
+reinspect after committing, retain exact final artifacts and logs, and obtain
+all required CI results for that commit.
+
+The local Python 3.12.9 full suite passed 1,160 tests with one skip and 11
+warnings after the test-file exclusion change; a later focused run passed 12
+packaging/qualification tests including the added excluded-directory guard.
+Full Ruff still reports the unrelated untracked `.kilo` E501; Ruff excluding
+that tree and the changed-file Ruff checks pass.
 
 ## Supported scope and evidence
 

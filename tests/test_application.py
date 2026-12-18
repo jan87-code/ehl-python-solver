@@ -13,6 +13,7 @@ from ehl_solver.application import (
     run_application,
 )
 from ehl_solver.property_load_newton import PropertyLoadNewtonError
+from ehl_solver.results import load_results
 
 ROOT = Path(__file__).parents[1]
 
@@ -106,6 +107,9 @@ def test_cooperative_cancellation_at_observer_keeps_checkpoint_unaccepted(tmp_pa
     assert result.report["cancellation"]["last_checkpoint_iteration"] == 0
     assert (output / "state_000.npz").is_file()
     assert json.loads(result.summary_path.read_text())["status"] == "cancelled"
+    saved = load_results(output)
+    assert saved.classification == "cancelled_run"
+    assert saved.archive_role == "incomplete_checkpoint"
     with pytest.raises(ValueError, match="accepted numerical root"):
         application.load_run(output)
 
@@ -146,6 +150,10 @@ def test_shared_workflow_runs_existing_50n_case_and_reports_acceptance(tmp_path)
     assert result.summary_path.is_file()
     assert result.solution_path is not None
     assert result.solution_path.is_file()
+    saved = load_results(request.output_directory)
+    assert saved.classification == "accepted_root"
+    assert saved.pressure_pa.shape == (result.case.ny, result.case.nx)
+    assert "field_derived" in saved.engineering_metrics
     assert events[0].phase == "preflight"
     assert events[0].status == "ready"
     assert events[0].iteration is None

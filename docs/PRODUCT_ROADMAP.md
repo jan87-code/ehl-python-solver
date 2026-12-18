@@ -150,8 +150,26 @@ frontends can use the worker API.
 Worker isolation and cancellation are qualified only for the tested small CPU
 point-contact workflow. Cancellation is not polled inside a linear/Krylov
 solve, so it may wait until the current Newton state boundary or the fallback
-deadline. Finite-roller execution, the GUI, portable result reader and
-migration workflow remain unimplemented.
+deadline. Finite-roller execution, the GUI and migration workflow remain
+unimplemented.
+
+New circular point-contact runs now write a version-1 `manifest.json` with
+relative artifact paths, SHA-256 digests, artifact roles, `(ny,nx)` grid and
+coordinate conventions, SI field units, run classification and recorded
+provenance. `ehl_solver.results.load_results()` verifies the inventory and
+field archive, returns pressure/film/coordinates and read-only derived
+engineering metrics, and does not import or invoke solver code. Accepted
+numerical roots, rejected runs, cancelled runs, interrupted runs and
+checkpoint-only results remain distinct; numerical acceptance is not physical
+validation.
+
+Legacy circular result folders require the explicit
+`compatibility="legacy"` option. Their stored status is preserved but the
+reader classifies them as `legacy_provenance_incomplete`; checkpoint archives
+without historical digests are exposed as unhashed. The version-1 reader is
+limited to circular point-contact field archives. Existing finite-roller
+state-vector qualification bundles and their engineering summaries retain
+their separate format and are not reinterpreted as portable field bundles.
 
 ## R3 — GUI
 

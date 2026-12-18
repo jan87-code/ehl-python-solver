@@ -26,6 +26,7 @@ from ehl_solver.application import (
     write_failure_markdown,
     write_markdown,
 )
+from ehl_solver.results import write_result_manifest
 
 
 @dataclass(frozen=True)
@@ -104,6 +105,7 @@ def _requalify_uncommitted_solution(request):
             summary_path,
             json.dumps(clean_json(report), indent=2, allow_nan=False),
         )
+        write_result_manifest(output)
     except Exception as exc:
         return None, f"{type(exc).__name__}: {exc}"
     return (report, audit), None
@@ -169,6 +171,7 @@ def _mark_interrupted_artifacts(request, message):
         json.dumps(clean_json(report), indent=2, allow_nan=False),
     )
     write_failure_markdown(output, report)
+    write_result_manifest(output)
 
 
 def _worker_entry(request, cancellation_event, events):
@@ -528,6 +531,7 @@ class ApplicationWorker:
         report_path = output / "report.md"
         if not report_path.exists():
             write_failure_markdown(output, report)
+        write_result_manifest(output)
         return ApplicationRunResult(
             schema_version=1,
             case=self.request.case,
@@ -560,6 +564,7 @@ class ApplicationWorker:
             output / "summary.json",
             json.dumps(clean_json(report), indent=2, allow_nan=False),
         )
+        write_result_manifest(output)
         result = ApplicationRunResult(
             schema_version=1,
             case=case,

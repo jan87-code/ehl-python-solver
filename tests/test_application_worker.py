@@ -10,6 +10,7 @@ from ehl_solver.application import (
     run_case,
 )
 from ehl_solver.application_worker import ApplicationWorker
+from ehl_solver.results import load_results
 
 
 def small_case():
@@ -182,6 +183,9 @@ def test_forced_worker_termination_marks_checkpoints_interrupted(tmp_path):
     assert "state_sha256" not in report
     assert not (output / "solution.npz").exists()
     assert "checkpoints, not accepted roots" in (output / "report.md").read_text()
+    result = load_results(output)
+    assert result.classification == "interrupted_run"
+    assert result.archive_role is None
 
 
 def test_worker_recovers_final_cancelled_report_when_event_is_lost(tmp_path):

@@ -30,6 +30,7 @@ from ehl_solver.prototype import (
     hertz_guess,
     transfer_guess,
 )
+from ehl_solver.results import write_result_manifest
 from ehl_solver.visualization import write_run_summary
 
 
@@ -544,6 +545,7 @@ def run_case(
             json.dumps(clean_json(report), indent=2, allow_nan=False),
         )
         write_failure_markdown(directory, report)
+        write_result_manifest(directory)
         return report
     system = case.system(workspace_limit_bytes=workspace_limit_bytes)
     if seed_directory is None:
@@ -675,10 +677,12 @@ def run_case(
         )
         write()
         write_failure_markdown(directory, report)
+        write_result_manifest(directory)
         return report
     if root is None:
         write()
         write_failure_markdown(directory, report)
+        write_result_manifest(directory)
         return report
     report["history"] = history
     report["independent_audit"] = audit_root(case, root)
@@ -721,4 +725,5 @@ def run_case(
         write_interactive_plot(
             case, root, report["status"], directory / "interactive_3d.html"
         )
+    write_result_manifest(directory)
     return report

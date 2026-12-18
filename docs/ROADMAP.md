@@ -171,10 +171,44 @@ passed 1132 tests with one skip and three existing PyTorch warnings;
 `ruff check . --exclude .kilo` passed. Unrestricted `ruff check .` reports
 the pre-existing E501 in the unrelated, untracked `.kilo` tree.
 
-This remains a point-contact CPU service only. Finite-roller execution,
-portable saved-result reading, versioned on-disk schemas and the GUI remain
-open. Accordingly, the full R2 application/data contract and V1 readiness are
-still blocked.
+### Versioned point-contact result bundles
+
+New circular point-contact application runs write `manifest.json` using
+`ehl-solver.result-bundle` schema version 1. It records portable relative
+artifact paths and SHA-256 hashes, artifact roles, case/grid metadata, SI
+units, coordinate order and entrainment direction, source run status,
+numerical acceptance, provenance and the selected accepted-state or
+checkpoint archive. The manifest does not claim physical validation.
+
+`ehl_solver.results.load_results()` is a read-only service. It validates the
+manifest version and required metadata, inventory paths and hashes, case/grid
+agreement, archive dimensions, float64 fields, units and coordinate ordering.
+It returns saved pressure, film and coordinates as read-only arrays, along
+with report metrics and derived minimum/central film, peak pressure,
+pressure centroid, integrated force and axial load distribution. Loading
+does not construct a solver or rerun an audit.
+
+The classifications distinguish accepted numerical roots, rejected runs,
+cancelled runs, interrupted runs and checkpoint-only incomplete states. A
+legacy folder without a manifest is rejected by default; callers must opt in
+with `compatibility="legacy"`. Legacy saved status is retained but its
+classification and qualification remain `legacy_provenance_incomplete`;
+historical checkpoint files with no digest are explicitly marked
+`hash_not_recorded`. Existing finite-roller state-vector qualification
+archives and engineering summaries remain separate and are not treated as
+point-contact field bundles.
+
+The focused application/worker/results regression set passed 26 tests,
+including actual saved 50 N CPU runs and synthetic tampering, missing-field,
+version, legacy and interruption fixtures. Full `pytest -q` passed 1142 tests
+with one skip and three existing PyTorch warnings.
+`ruff check . --exclude .kilo` passed; unrestricted `ruff check .` still
+reports the unrelated untracked `.kilo` E501.
+
+This milestone is qualified only for the inexpensive 50 N `(ny,nx)=(33,33)`
+CPU application workflow and synthetic schema fixtures. Finite-roller
+execution/results, GUI integration, migrations and the full R2 data contract
+remain open, so V1 readiness remains blocked.
 
 ## Shared contact geometry and dry-contact foundation (2026-11-19)
 

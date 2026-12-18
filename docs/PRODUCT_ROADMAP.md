@@ -179,7 +179,9 @@ the circular point-contact CPU path and reuses the shared application service,
 preflight, spawned worker, cancellation, and version-1 results reader. It
 loads supported JSON cases, edits validated SI fields, chooses a new run
 directory, shows structured progress/errors and numerical/provenance status,
-and opens saved pressure/film arrays in coordinate-labeled tables. No solver
+and plots saved pressure/film arrays with physical axes, display units,
+extremum markers, pan/zoom and nearest-grid coordinate inspection. It also
+shows independently derived integrated force and pressure moments. No solver
 physics or acceptance logic is duplicated in presentation code.
 
 The end-to-end GUI path is qualified only on Windows 11 x64 / CPython 3.12.9
@@ -220,11 +222,10 @@ Keep advanced numerical controls out of the ordinary input path unless the
 user chooses an expert view. Unimplemented model combinations are clearly
 unavailable and never fall back to another physical model.
 
-Remaining R3 work includes plot-based pressure/film visualization, exports,
-run comparison, a fuller everyday case workflow, explicit CLI/GUI parity
-checks, and GUI installation checks on each platform declared for the product.
-Finite-roller, GPU and unsupported physical-model options must remain absent
-until separately qualified.
+Remaining R3 work includes run comparison, exports, a fuller everyday case
+workflow, explicit CLI/GUI parity checks, and GUI installation checks on each
+platform declared for the product. Finite-roller, GPU and unsupported
+physical-model options must remain absent until separately qualified.
 
 ## R4 — Everyday-use documentation and packaging
 

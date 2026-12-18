@@ -86,6 +86,36 @@ def test_solver_rejection_is_a_result_not_an_accepted_root(tmp_path, monkeypatch
     assert "Newton failed before a valid root" in result.report["failure_reason"]
 
 
+def test_shared_workflow_selects_noninteractive_plot_backend(tmp_path, monkeypatch):
+    backend_calls = []
+    run_calls = []
+    case = small_case()
+    output_directory = tmp_path / "headless"
+    monkeypatch.setattr(
+        "matplotlib.use",
+        lambda backend, force=False: backend_calls.append((backend, force)),
+    )
+
+    def reject_run(run_case, run_output, **kwargs):
+        run_calls.append((run_case, run_output, kwargs))
+        return {"status": "rejected", "iterations": []}
+
+    monkeypatch.setattr(application, "run_case", reject_run)
+
+    result = run_application(
+        ApplicationRunRequest(
+            case=case,
+            output_directory=output_directory,
+            plots=False,
+        )
+    )
+
+    assert result.status == "rejected"
+    assert backend_calls == [("Agg", True)]
+    assert run_calls[0][0] is case
+    assert run_calls[0][1] == output_directory
+
+
 def test_cooperative_cancellation_at_observer_keeps_checkpoint_unaccepted(tmp_path):
     checks = 0
 

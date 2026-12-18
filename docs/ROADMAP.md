@@ -27,7 +27,7 @@ refinement or physical-parameter tuning.
 The optional PySide6 desktop GUI now exercises the shared circular CPU
 point-contact workflow end to end on Windows 11 / CPython 3.12.9 with the
 inexpensive 50 N, 33x33 case. It does not complete R3: other platforms are
-untested, GUI CI is absent, and plotting, comparison, exports and broader
+untested, GUI CI is absent, and comparison, exports and the broader
 everyday-use workflow remain open. V1 remains blocked by physical validation
 and the incomplete application/data contract; see
 [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md).
@@ -4240,7 +4240,40 @@ noninteractive Agg backend before execution; the integration test passes
 without setting `MPLBACKEND`. This is a headless-worker reliability fix, not a
 numerical change.
 
+The shared application service now selects Agg before summary generation, so
+the synchronous CLI is headless too when PySide6/Qt is installed. The GUI
+continues to use its explicit Qt canvas in the UI process; solver execution
+remains isolated in the worker.
+
 The GUI is not included in the five-platform CPU release workflow, and GUI
-behavior on Linux/macOS, other Python versions, installers, plotting,
-comparison and exports are unverified or not implemented. This qualifies
+behavior on Linux/macOS, other Python versions, installers, comparison and
+exports are unverified or not implemented. This qualifies
 only the tested local CPU workflow; R3 and V1 remain open.
+
+## Interactive saved-result visualization (2026-12-18)
+
+The GUI now embeds the existing read-only 2x2 result summary from
+`plot_run_summary()` and loads fields only through `load_results()`. Pressure
+is rendered in GPa, film in nm, and physical x/y axes in mm. Existing global
+maximum-pressure and minimum-film markers are retained; the Matplotlib toolbar
+provides pan/zoom, and pointer movement reports physical coordinates and the
+nearest saved-grid value. The UI also reports field-integrated force and
+pressure first moments in SI units, alongside qualification, provenance and
+integrity status.
+
+Legacy bundles require an explicit confirmation before
+`compatibility="legacy"` loading and remain provenance-incomplete. Interrupted
+and rejected runs are visibly unaccepted; metadata-only results show that
+fields are unavailable. Missing or tampered bundles are rejected with an
+explicit error, and failed opens clear stale plots. Rendering is read-only and
+does not invoke the solver.
+
+The focused application/worker/GUI tests pass (31), including units/markers,
+toolbar actions, coordinate inspection, legacy confirmation, interrupted and
+field-missing results, tampering, missing paths, and the 50 N GUI-to-worker
+integration case. Full `pytest -q` passes 1,158 tests with one skip and 11
+warnings: 3 existing PyTorch warnings and 8 Matplotlib/Qt deprecation warnings.
+`ruff check . --exclude .kilo` passes; full Ruff reports the unrelated,
+pre-existing E501 in the untracked `.kilo` tree. This remains local Windows
+11 x64 / CPython 3.12.9 qualification only; GUI CI and other platforms remain
+unverified.

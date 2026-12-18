@@ -193,6 +193,7 @@ def plot_run_summary(
     runtime_seconds: float | None = None,
     film_display_range_nm: tuple[float, float] | None = None,
     reference_case: PointContactCase | None = None,
+    figure: Figure | None = None,
 ) -> tuple[Figure, dict[str, NDArray[np.float64]], dict[str, Any]]:
     """Create the standard 2x2 summary and raw y=0 profiles.
 
@@ -321,7 +322,12 @@ def plot_run_summary(
         ),
     ]
 
-    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+    if figure is None:
+        fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+    else:
+        fig = figure
+        fig.clear()
+        axes = fig.subplots(2, 2)
     fig.suptitle(title, y=0.99, fontsize=15, fontweight="bold")
     fig.text(
         0.5,

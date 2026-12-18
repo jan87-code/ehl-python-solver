@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import importlib
-import json
 import sys
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable, Mapping
+
+import numpy as np
 
 from ehl_solver.application import (
     ApplicationRunRequest,
@@ -161,6 +162,35 @@ def describe_saved_result(result: SavedResult) -> str:
     )
 
 
+def describe_field_metrics(result: SavedResult) -> str:
+    metrics = result.engineering_metrics.get("field_derived")
+    if not isinstance(metrics, Mapping):
+        return "Field-derived force and moments: unavailable (no field archive)."
+
+    def format_value(value, unit):
+        return "unavailable" if value is None else f"{float(value):.6g} {unit}"
+
+    def format_coordinate(value):
+        if not isinstance(value, (list, tuple)) or len(value) != 2:
+            return "unavailable"
+        return f"({float(value[0]):.6g}, {float(value[1]):.6g}) m"
+
+    return "\n".join(
+        (
+            "Field-derived engineering metrics (nested trapezoidal integration):",
+            f"Integrated force: {format_value(metrics.get('integrated_force_n'), 'N')}",
+            "First moment integral x*p dA: "
+            f"{format_value(metrics.get('pressure_first_moment_x_n_m'), 'N m')}",
+            "First moment integral y*p dA: "
+            f"{format_value(metrics.get('pressure_first_moment_y_n_m'), 'N m')}",
+            f"Peak pressure: {format_value(metrics.get('peak_pressure_pa'), 'Pa')} "
+            f"at {format_coordinate(metrics.get('peak_pressure_coordinate_m'))}",
+            f"Minimum film: {format_value(metrics.get('minimum_film_m'), 'm')} "
+            f"at {format_coordinate(metrics.get('minimum_film_coordinate_m'))}",
+        )
+    )
+
+
 def _make_poller_class(QtCore):
     class WorkerPoller(QtCore.QThread):
         event_received = QtCore.Signal(object)
@@ -202,6 +232,11 @@ def _make_poller_class(QtCore):
 def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None):
     """Create the Qt window lazily so CPU-only installs can import this module."""
     QtCore, QtWidgets = _load_qt() if qt is None else qt
+    from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
+    from matplotlib.figure import Figure
+
+    from ehl_solver.visualization import plot_run_summary
+
     WorkerPoller = _make_poller_class(QtCore)
 
     class MainWindow(QtWidgets.QMainWindow):
@@ -212,6 +247,11 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None):
             self._poller = None
             self._result: SavedResult | None = None
             self._terminal_event_received = False
+            self._figure = None
+            self._plot_canvas = None
+            self._plot_toolbar = None
+            self._pressure_axes = None
+            self._film_axes = None
             self.setWindowTitle("EHL Solver - CPU Point Contact")
             self.resize(1100, 800)
             self._build_ui()
@@ -279,12 +319,18 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None):
             self.result_status.setReadOnly(True)
             self.result_status.setMaximumHeight(130)
             root_layout.addWidget(self.result_status)
-            self.field_tabs = QtWidgets.QTabWidget()
-            self.pressure_table = QtWidgets.QTableWidget()
-            self.film_table = QtWidgets.QTableWidget()
-            self.field_tabs.addTab(self.pressure_table, "Pressure [Pa gauge]")
-            self.field_tabs.addTab(self.film_table, "Film thickness [m]")
-            root_layout.addWidget(self.field_tabs, 1)
+            plot_group = QtWidgets.QGroupBox("Read-only saved-result fields")
+            self.plot_layout = QtWidgets.QVBoxLayout(plot_group)
+            self.plot_placeholder = QtWidgets.QLabel(
+                "Open a saved result bundle to view pressure and film fields."
+            )
+            self.plot_placeholder.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+            self.plot_layout.addWidget(self.plot_placeholder)
+            self.coordinate_label = QtWidgets.QLabel(
+                "Move the pointer over a field map to inspect physical coordinates."
+            )
+            self.plot_layout.addWidget(self.coordinate_label)
+            root_layout.addWidget(plot_group, 1)
             self.setCentralWidget(central)
 
         def _populate_case(self, case: PointContactCase):
@@ -388,7 +434,9 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None):
                 try:
                     self._display_result(self.workflow.open_results(output))
                 except Exception as exc:
-                    self.result_status.setPlainText(f"Saved result unavailable: {exc}")
+                    self.result_status.setPlainText(
+                        f"Saved result unavailable: {type(exc).__name__}: {exc}"
+                    )
 
         def _poller_finished(self):
             if self._poller is not None:
@@ -400,25 +448,60 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None):
 
         def _choose_results(self):
             directory = QtWidgets.QFileDialog.getExistingDirectory(
-                self, "Open versioned result bundle"
+                self, "Open saved result bundle"
             )
             if directory:
                 self._open_result_directory(directory)
 
+        def _confirm_legacy_bundle(self):
+            answer = QtWidgets.QMessageBox.question(
+                self,
+                "Legacy result bundle",
+                "This bundle has no versioned manifest. Open it using explicit "
+                "legacy compatibility? Its provenance will remain incomplete "
+                "and it will not be upgraded to a qualified result.",
+                QtWidgets.QMessageBox.StandardButton.Yes
+                | QtWidgets.QMessageBox.StandardButton.No,
+                QtWidgets.QMessageBox.StandardButton.No,
+            )
+            return answer == QtWidgets.QMessageBox.StandardButton.Yes
+
+        def _show_result_error(self, message):
+            self._result = None
+            self._clear_visualization("No visualization is available for this result.")
+            self.result_status.setPlainText(f"Unable to open result bundle: {message}")
+            self._show_error(f"Invalid result bundle: {message}")
+
         def _open_result_directory(self, directory):
             try:
-                self._display_result(self.workflow.open_results(directory))
+                result = self.workflow.open_results(directory)
+            except ValueError as exc:
+                if "pass compatibility='legacy'" not in str(exc):
+                    self._show_result_error(str(exc))
+                    return
+                if not self._confirm_legacy_bundle():
+                    self.status_label.setText(
+                        "Legacy result not opened; explicit compatibility was declined."
+                    )
+                    return
+                try:
+                    result = self.workflow.open_results(
+                        directory, compatibility="legacy"
+                    )
+                except Exception as legacy_exc:
+                    self._show_result_error(str(legacy_exc))
+                    return
             except Exception as exc:
-                self._result = None
-                self.result_status.setPlainText(f"Unable to open result bundle: {exc}")
-                self._show_error(f"Invalid result bundle: {exc}")
+                self._show_result_error(str(exc))
+                return
+            self._display_result(result)
 
         def _display_result(self, result: SavedResult):
             self._result = result
             self.result_status.setPlainText(
                 describe_saved_result(result)
                 + "\n"
-                + json.dumps(result.engineering_metrics, indent=2, allow_nan=False)
+                + describe_field_metrics(result)
             )
             if (
                 result.x_m is None
@@ -426,29 +509,108 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None):
                 or result.pressure_pa is None
                 or result.film_m is None
             ):
-                self.pressure_table.clear()
-                self.film_table.clear()
+                self._clear_visualization(
+                    "No field arrays are available in this result bundle."
+                )
                 return
-            self._populate_field_table(
-                self.pressure_table, result.x_m, result.y_m, result.pressure_pa
+            self._clear_visualization()
+            report_audit = result.report.get("independent_audit")
+            try:
+                figure, _, _ = plot_run_summary(
+                    result.x_m,
+                    result.y_m,
+                    result.pressure_pa,
+                    result.film_m,
+                    load_n=float(result.case_configuration.get("load_n", 0.0)),
+                    formulation="saved-result",
+                    status=(
+                        "accepted_numerical_root"
+                        if result.classification == "accepted_root"
+                        and result.qualification_status == "numerically_accepted"
+                        else result.classification
+                    ),
+                    force_audit=(
+                        report_audit if isinstance(report_audit, dict) else None
+                    ),
+                    backend="Saved result",
+                    figure=Figure(figsize=(14, 10)),
+                )
+            except (TypeError, ValueError, RuntimeError) as exc:
+                self._clear_visualization("Unable to render this result's fields.")
+                self.result_status.appendPlainText(
+                    f"\nVisualization unavailable: {type(exc).__name__}: {exc}"
+                )
+                return
+            self._figure = figure
+            self._plot_canvas = FigureCanvasQTAgg(figure)
+            self._plot_canvas.setParent(self)
+            self._plot_toolbar = NavigationToolbar2QT(self._plot_canvas, self)
+            self.plot_layout.insertWidget(0, self._plot_toolbar)
+            self.plot_layout.insertWidget(1, self._plot_canvas, 1)
+            self.plot_placeholder.hide()
+            self._pressure_axes = next(
+                axes
+                for axes in figure.axes
+                if axes.get_title() == "Unfiltered pressure field"
             )
-            self._populate_field_table(self.film_table, result.x_m, result.y_m, result.film_m)
+            self._film_axes = next(
+                axes
+                for axes in figure.axes
+                if axes.get_title().startswith("Film-thickness field")
+            )
+            self._plot_canvas.mpl_connect(
+                "motion_notify_event", self._inspect_plot_coordinate
+            )
+            self._plot_canvas.draw_idle()
 
-        @staticmethod
-        def _populate_field_table(table, x_m, y_m, field):
-            ny, nx = field.shape
-            table.setRowCount(ny)
-            table.setColumnCount(nx)
-            table.setHorizontalHeaderLabels([f"{x:.3e}" for x in x_m])
-            table.setVerticalHeaderLabels([f"{y:.3e}" for y in y_m])
-            for row in range(ny):
-                for column in range(nx):
-                    table.setItem(
-                        row,
-                        column,
-                        QtWidgets.QTableWidgetItem(f"{field[row, column]:.6g}"),
-                    )
-            table.resizeColumnsToContents()
+        def _clear_visualization(self, message=None):
+            for widget in (self._plot_toolbar, self._plot_canvas):
+                if widget is not None:
+                    self.plot_layout.removeWidget(widget)
+                    widget.setParent(None)
+                    widget.deleteLater()
+            if self._figure is not None:
+                self._figure.clear()
+            self._figure = None
+            self._plot_toolbar = None
+            self._plot_canvas = None
+            self._pressure_axes = None
+            self._film_axes = None
+            if message is not None:
+                self.plot_placeholder.setText(message)
+            self.plot_placeholder.show()
+            self.coordinate_label.setText(
+                "Move the pointer over a field map to inspect physical coordinates."
+            )
+
+        def _inspect_plot_coordinate(self, event):
+            result = self._result
+            if (
+                result is None
+                or result.x_m is None
+                or result.y_m is None
+                or result.pressure_pa is None
+                or result.film_m is None
+                or event.inaxes not in (self._pressure_axes, self._film_axes)
+                or event.xdata is None
+                or event.ydata is None
+            ):
+                return
+            x_mm = result.x_m * 1e3
+            y_mm = result.y_m * 1e3
+            column = int(np.argmin(np.abs(x_mm - event.xdata)))
+            row = int(np.argmin(np.abs(y_mm - event.ydata)))
+            if event.inaxes is self._pressure_axes:
+                value = result.pressure_pa[row, column] * 1e-9
+                label = f"p={value:.6g} GPa"
+            else:
+                value = result.film_m[row, column] * 1e9
+                label = f"h={value:.6g} nm"
+            self.coordinate_label.setText(
+                f"x={event.xdata:.6g} mm, y={event.ydata:.6g} mm; "
+                f"nearest grid node ({x_mm[column]:.6g}, {y_mm[row]:.6g}) mm, "
+                f"{label}"
+            )
 
         def _show_error(self, message):
             self.status_label.setText(message)

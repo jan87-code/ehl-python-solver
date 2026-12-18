@@ -232,14 +232,21 @@ The GUI loads existing point-contact JSON cases, validates edited SI inputs
 with the shared case model, runs the shared preflight, and starts the
 isolated CPU worker without blocking the interface. It displays progress,
 worker errors and cancellation/interruption status, and can open version-1
-saved-result bundles with `load_results()`. Pressure is shown in Pa gauge and
-film thickness in metres in coordinate-labeled `(ny,nx)` tables; numerical
+saved-result bundles with `load_results()`. Saved pressure is plotted in GPa,
+film thickness in nm, and x/y coordinates in mm, all derived from the stored
+SI fields. The existing summary plot marks peak pressure and minimum film
+locations. Use the Matplotlib toolbar to zoom or pan; moving over either field
+map reports the physical coordinates and nearest grid value. The status panel
+shows field-integrated force and pressure first moments, numerical
 qualification, provenance, artifact integrity and the explicit
-not-physically-validated status are shown separately.
+not-physically-validated status.
 
 The GUI is intentionally limited to the supported CPU circular point-contact
-workflow. It does not expose finite-roller or GPU modes, plots, run comparison,
-or export controls. Its end-to-end execution has been tested on Windows 11
+workflow. It does not expose finite-roller or GPU modes, run comparison, or
+export controls. Versioned bundles are integrity-checked; legacy bundles
+require an explicit confirmation and remain provenance-incomplete. Interrupted
+and rejected bundles retain their status, while tampered bundles are rejected.
+Its end-to-end execution has been tested on Windows 11
 x64 / CPython 3.12.9 with the inexpensive 50 N, 33x33 case. Linux, macOS and
 other Python versions are not GUI-qualified. The optional GUI dependency does
 not affect CPU-only installation; see [INSTALLATION.md](INSTALLATION.md).

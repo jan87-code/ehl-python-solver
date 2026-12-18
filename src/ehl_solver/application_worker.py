@@ -175,10 +175,6 @@ def _mark_interrupted_artifacts(request, message):
 
 
 def _worker_entry(request, cancellation_event, events):
-    import matplotlib
-
-    matplotlib.use("Agg", force=True)
-
     def publish_progress(progress):
         events.put(ApplicationWorkerEvent("progress", progress=progress))
 

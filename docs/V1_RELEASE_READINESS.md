@@ -25,8 +25,19 @@ incomplete application/data contract remain release blockers.
 the full CPU suite passed 1,154 tests with one skip and three existing
 PyTorch warnings. `ruff check . --exclude .kilo` passed; unrestricted Ruff
 still reports the pre-existing E501 in the unrelated, untracked `.kilo` tree.
-The GUI's headless worker now forces Matplotlib Agg so report generation does
-not select Qt's interactive backend in the spawned solver process.
+The shared application service forces Matplotlib Agg for summary generation
+in both synchronous CLI and spawned-worker execution. The GUI uses its
+explicit Qt canvas in the separate UI process.
+
+**Result visualization follow-up (2026-12-18):** the existing summary plot is
+embedded in the GUI with GPa/nm/mm axes, extrema markers, pan/zoom and
+nearest-grid cursor inspection. Field-derived force and pressure first
+moments are shown; legacy loading requires confirmation and tampered bundles
+are rejected. Focused application/worker/GUI tests passed (31), and full
+`pytest -q` passed 1,158 tests with one skip and 11 warnings (3 existing
+PyTorch warnings and 8 Matplotlib/Qt deprecation warnings). Ruff passes
+excluding `.kilo`; the pre-existing unrelated `.kilo` E501 remains in the
+full-tree result. Evidence is local Windows 11 x64 / CPython 3.12.9 only.
 
 ## Capability matrix
 
@@ -40,7 +51,7 @@ not select Qt's interactive backend in the spawned solver process.
 | Finite-roller stationary EHL, prescribed tilt | Yes, bounded half-space research path | Specific 100 N states and refinement checks below; 65x129 provenance and reporting paths separately qualified | No general roller/tilt range, finite-body compliance, resolved spike or experimental validation. Outside V1 scope. |
 | Finite-roller force/moment control | Yes, including opt-in globalization experiments | Three discrete moment targets at 769x577, CPU-audited | Intermediate root and nested continuation unresolved and memory-gated; no general moment envelope. |
 | GPU | Optional signed full-film NVIDIA path; hybrid CUDA JFO with CPU residual/audit and SuperLU in documented paths | Operator/solver parity for the cited cases and environments | Not a generally verified GPU-resident JFO solver; CPU is the reference. ROCm and broader platforms remain unqualified. |
-| GUI, shared application service, cancellation, portable cross-install bundles | Shared CPU point-contact service with spawn-based worker, bounded cancellation, version-1 circular result reader, and minimal optional PySide6 GUI; legacy CLI remains synchronous | Accepted 50 N, 33x33 root end-to-end through GUI/worker/result loading on Windows 11 x64 / CPython 3.12.9; GUI tests cover validation, preflight, worker failure/cancellation, invalid bundles and missing Qt | GUI is not CI-tested or cross-platform-qualified; fields are tables rather than plots, with no comparison/export. Geometry-wide orchestration, versioned case schemas, finite-roller result reading and migrations remain open. |
+| GUI, shared application service, cancellation, portable cross-install bundles | Shared CPU point-contact service with spawn-based worker, bounded cancellation, version-1 circular result reader, and minimal optional PySide6 GUI; legacy CLI remains synchronous | Accepted 50 N, 33x33 root end-to-end through GUI/worker/result loading and read-only plotting on Windows 11 x64 / CPython 3.12.9; GUI tests cover field units/extrema, pan/zoom, cursor inspection, legacy/interrupted/tampered cases, worker failure/cancellation, and missing Qt | GUI is not CI-tested or cross-platform-qualified; comparison/export and the fuller case workflow remain open. Geometry-wide orchestration, versioned case schemas, finite-roller result reading and migrations remain open. |
 | Transient, thermal, shear-thinning and general roughness EHL | Not supported as a validated product | None claimed | Outside V1; geometry composition alone is not a time-dependent solver. |
 
 ## Evidence-limited geometry envelope
@@ -173,11 +184,11 @@ the unrelated, untracked `.kilo` tree; `ruff check . --exclude .kilo` passed.
    and the legacy flat case JSON and saved reports remain unversioned.
 3. **R3 — GUI (partially implemented):** the optional GUI supports validated
    SI case editing, shared preflight, isolated CPU execution, cancellation,
-   version-1 result loading and qualification/provenance status. Its 50 N
-   end-to-end path is tested locally on Windows 11 / Python 3.12. Add GUI tests
-   to an appropriate optional-dependency CI job, verify other declared GUI
-   platforms, and complete visualization, comparison/export, CLI parity and
-   the everyday workflow before treating R3 as complete.
+   version-1 result loading and interactive read-only field visualization.
+   The 50 N end-to-end path is tested locally on Windows 11 / Python 3.12.
+   Add GUI tests to an appropriate optional-dependency CI job, verify other
+   declared GUI platforms, and complete comparison/export, CLI parity and the
+   everyday workflow before treating R3 as complete.
 4. **R4 — installation and user evidence (partially addressed):** the 0.1.0
    CPU wheel and entry points pass a fresh Windows 11 / CPython 3.12.9
    installation smoke, including a small accepted CPU case and installed

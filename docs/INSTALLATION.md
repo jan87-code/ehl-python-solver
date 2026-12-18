@@ -62,10 +62,11 @@ ehl-gui
 
 It currently supports only circular point-contact CPU cases, the shared
 preflight and isolated worker workflow, cancellation/interruption reporting,
-and opening version-1 point-contact result bundles. It displays raw pressure
-and film fields in coordinate-labeled tables, not plots. The GUI extra is
-`PySide6-Essentials>=6.8`; it does not install PyTorch or change the CPU
-dependency set.
+and opening version-1 point-contact result bundles. Saved-result plots show
+pressure in GPa, film thickness in nm, and axes in mm; the Matplotlib toolbar
+supports pan/zoom and the pointer readout reports coordinates and nearest
+field values. The GUI extra is `PySide6-Essentials>=6.8`; it does not install
+PyTorch or change the CPU dependency set.
 
 The end-to-end GUI workflow has been tested on Windows 11 x64 / CPython 3.12.9
 using the 50 N, 33x33 CPU case. The automated CPU release workflow does not

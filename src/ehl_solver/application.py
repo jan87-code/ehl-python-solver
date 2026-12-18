@@ -260,6 +260,9 @@ def run_application(
             output_directory=request.output_directory,
             preflight=preflight,
         )
+    import matplotlib
+
+    matplotlib.use("Agg", force=True)
     try:
         _emit_progress(
             progress_callback,

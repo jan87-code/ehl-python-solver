@@ -200,7 +200,7 @@ def test_missing_optional_gui_dependency_has_install_guidance(monkeypatch, capsy
         gui._load_qt()
 
 
-def _write_versioned_result(directory):
+def _write_versioned_result(directory, *, status="accepted_numerical_root"):
     directory.mkdir()
     case = {"nx": 3, "ny": 3, "load_n": 50.0}
     x_m = np.array([-1e-6, 0.0, 1e-6], dtype=np.float64)
@@ -217,10 +217,12 @@ def _write_versioned_result(directory):
     digest = hashlib.sha256((directory / "solution.npz").read_bytes()).hexdigest()
     (directory / "case.json").write_text(json.dumps(case), encoding="utf-8")
     report = {
-        "status": "accepted_numerical_root",
+        "status": status,
         "case": case,
         "state_sha256": digest,
-        "independent_audit": {"numerically_accepted": True},
+        "independent_audit": {
+            "numerically_accepted": status == "accepted_numerical_root"
+        },
         "runtime": {"git_revision": "a" * 40},
         "initialization": {"method": "test"},
     }
@@ -243,14 +245,135 @@ def test_qt_window_displays_fields_units_and_qualification(tmp_path, monkeypatch
         app.processEvents()
 
         assert window.isVisible()
-        assert window.pressure_table.rowCount() == 3
-        assert window.pressure_table.columnCount() == 3
-        assert window.pressure_table.item(2, 2).text() == "8e+06"
+        assert window._plot_canvas is not None
+        assert window._pressure_axes.get_xlabel() == "x [mm]"
+        assert window._pressure_axes.get_ylabel() == "y [mm]"
+        pressure_display = np.asarray(window._pressure_axes.images[0].get_array())
+        film_display = np.asarray(window._film_axes.images[0].get_array())
+        assert pressure_display[2, 2] == 0.008
+        assert film_display[2, 2] == 200.0
+        assert any(
+            np.allclose(np.asarray(points), [[0.001, 0.001]])
+            for points in (
+                collection.get_offsets()
+                for collection in window._pressure_axes.collections
+            )
+        )
+        assert any(
+            np.allclose([0.0, 0.0], point)
+            for collection in window._film_axes.collections
+            for point in collection.get_offsets()
+        )
+        assert any(
+            action.text() == "Zoom" for action in window._plot_toolbar.actions()
+        )
+        assert any(
+            action.text() == "Pan" for action in window._plot_toolbar.actions()
+        )
         assert "Numerical qualification: numerically_accepted" in (
             window.result_status.toPlainText()
         )
         assert "Provenance: recorded" in window.result_status.toPlainText()
         assert "Physical validation: not established" in describe_saved_result(result)
+        metrics_text = window.result_status.toPlainText()
+        assert "Integrated force:" in metrics_text
+        assert "First moment integral x*p dA:" in metrics_text
+        assert "First moment integral y*p dA:" in metrics_text
+
+        from matplotlib.backend_bases import MouseEvent
+
+        pixel_x, pixel_y = window._pressure_axes.transData.transform(
+            (0.0009, 0.0009)
+        )
+        mouse_event = MouseEvent(
+            "motion_notify_event", window._plot_canvas, pixel_x, pixel_y
+        )
+        window._plot_canvas.callbacks.process("motion_notify_event", mouse_event)
+        assert "x=0.0009 mm, y=0.0009 mm" in window.coordinate_label.text()
+        assert "p=0.008 GPa" in window.coordinate_label.text()
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_gui_prompts_before_legacy_loading_and_never_qualifies_it(
+    tmp_path, monkeypatch
+):
+    app, qt = _qt_app(monkeypatch)
+    output = tmp_path / "legacy-result"
+    _write_versioned_result(output)
+    output.joinpath("manifest.json").unlink()
+    window = create_main_window(workflow=GuiWorkflow(), qt=qt)
+    monkeypatch.setattr(window, "_show_error", lambda _: None)
+    try:
+        monkeypatch.setattr(window, "_confirm_legacy_bundle", lambda: False)
+        window._open_result_directory(output)
+        assert "explicit compatibility was declined" in window.status_label.text()
+        assert window._result is None
+
+        monkeypatch.setattr(window, "_confirm_legacy_bundle", lambda: True)
+        window._open_result_directory(output)
+
+        assert window._result.classification == "legacy_provenance_incomplete"
+        assert "Numerical qualification: legacy_provenance_incomplete" in (
+            window.result_status.toPlainText()
+        )
+        assert "FAILED / NOT AN ACCEPTED SOLUTION" in (
+            window._figure._suptitle.get_text()
+        )
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_gui_reports_interrupted_and_missing_field_results(tmp_path, monkeypatch):
+    app, qt = _qt_app(monkeypatch)
+    interrupted = tmp_path / "interrupted-result"
+    _write_versioned_result(interrupted, status="interrupted")
+    missing_fields = tmp_path / "metadata-only-result"
+    _write_versioned_result(missing_fields, status="rejected")
+    missing_fields.joinpath("solution.npz").unlink()
+    missing_fields.joinpath("manifest.json").unlink()
+    from ehl_solver.results import write_result_manifest
+
+    write_result_manifest(missing_fields)
+    window = create_main_window(workflow=GuiWorkflow(), qt=qt)
+    monkeypatch.setattr(window, "_show_error", lambda _: None)
+    try:
+        window._open_result_directory(interrupted)
+        assert window._result.classification == "interrupted_run"
+        assert "Run status: interrupted" in window.result_status.toPlainText()
+        assert "FAILED / NOT AN ACCEPTED SOLUTION" in (
+            window._figure._suptitle.get_text()
+        )
+
+        window._open_result_directory(missing_fields)
+        assert window._result.classification == "rejected_run"
+        assert "No field arrays are available" in window.plot_placeholder.text()
+        assert "no field archive" in window.result_status.toPlainText()
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_gui_rejects_tampered_and_missing_bundles(tmp_path, monkeypatch):
+    app, qt = _qt_app(monkeypatch)
+    tampered = tmp_path / "tampered-result"
+    _write_versioned_result(tampered)
+    with tampered.joinpath("solution.npz").open("ab") as stream:
+        stream.write(b"tamper")
+    missing = tmp_path / "missing-result"
+    window = create_main_window(workflow=GuiWorkflow(), qt=qt)
+    monkeypatch.setattr(window, "_show_error", lambda _: None)
+    try:
+        window._open_result_directory(tampered)
+        assert window._result is None
+        assert "checksum or size mismatch" in window.result_status.toPlainText()
+        assert window._plot_canvas is None
+
+        window._open_result_directory(missing)
+        assert window._result is None
+        assert "Unable to open result bundle" in window.result_status.toPlainText()
     finally:
         window.close()
         app.processEvents()
@@ -322,8 +445,9 @@ def test_gui_runs_the_qualified_small_cpu_case_and_opens_its_bundle(tmp_path, mo
         assert "Numerical qualification: numerically_accepted" in (
             window.result_status.toPlainText()
         )
-        assert window.pressure_table.rowCount() == 33
-        assert window.film_table.columnCount() == 33
+        assert window._plot_canvas is not None
+        assert window._pressure_axes.get_title() == "Unfiltered pressure field"
+        assert window._film_axes.get_title().startswith("Film-thickness field")
     finally:
         window.close()
         app.processEvents()

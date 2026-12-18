@@ -5,10 +5,10 @@
 Package metadata requires Python **3.11 or newer**. This is the declared
 minimum, not a claim that every Python release or operating system has been
 qualified. A clean, non-editable wheel installation was exercised on Windows
-11 with CPython 3.12.9 (64-bit). No equivalent clean installation test has
-been run on Linux, macOS, Python 3.11, or Python 3.13+. The source uses
-platform-neutral Python/NumPy/SciPy interfaces, but platform support beyond
-the tested Windows environment remains unverified.
+11 with CPython 3.12.9 (64-bit). The later hosted CPU wheel/sdist smoke
+matrix covers Windows Python 3.11/3.12/3.13, Ubuntu 3.12 and macOS 3.12,
+as detailed below. This is limited installation and smoke-test evidence,
+not qualification of all Python versions, environments or desktop GUIs.
 
 ## Clean CPU installation
 
@@ -56,9 +56,12 @@ a CUDA/ROCm driver or guarantee a compatible GPU build.
 The minimal PySide6 desktop interface is optional and is installed separately:
 
 ```powershell
-python -m pip install "ehl-solver[gui]"
+python -m pip install ".\dist\ehl_solver-0.1.0-py3-none-any.whl[gui]"
 ehl-gui
 ```
+
+Replace the wheel path with the actual locally built or obtained artifact.
+This does not assume the preview has been published to a package index.
 
 It currently supports only circular point-contact CPU cases, the shared
 preflight and isolated worker workflow, cancellation/interruption reporting,

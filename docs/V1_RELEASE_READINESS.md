@@ -1,5 +1,10 @@
 # V1 release-readiness assessment
 
+For the distinct, limited **v0.1.0 CPU research preview** decision, draft
+notes and release checklist, see
+[RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md). Its narrower scope
+does not complete or supersede the V1 gates below.
+
 **Decision: blocked. Do not tag V1.** The capability and evidence assessment
 began at solver revision `c2ede009726256a1454f42d48926443c5c8fa445` on
 `develop`; the subsequent packaging milestone adds an installed audit command
@@ -173,8 +178,10 @@ root, and `ehl-qualify-finite-roller` re-audits of the saved 65x129 parent
 and child all passed. The root passed its independent numerical audit;
 `physical_validation_complete` remained false. See
 [INSTALLATION.md](INSTALLATION.md) for scope and platform limitations.
-Python 3.11/3.13, Linux, macOS, clean-machine installer distribution,
-GPU-install compatibility and release CI remain untested.
+At the time of this original packaging smoke, Python 3.11/3.13, Linux,
+macOS and release CI had not been tested; later CI evidence is recorded
+above. Clean-machine desktop installers and GPU installation remain
+unqualified.
 The full suite passed 1116 tests with one skip and three PyTorch warnings;
 Ruff passed excluding the unrelated untracked `.kilo` E501.
 

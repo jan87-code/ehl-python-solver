@@ -4284,3 +4284,13 @@ does not qualify desktop Linux, and other desktop platforms remain unverified.
 Hosted workflow run
 [50279587761](https://github.com/jan87-code/ehl-python-solver/actions/runs/50279587761)
 passed the wheel/sdist matrix and the separate installed-wheel GUI job.
+
+## Limited v0.1.0 research-preview assessment (2026-12-18)
+
+The proposed preview scope, evidence, outstanding release gates, reproducible
+checklist and draft notes are in
+[RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md). It is not yet ready
+for merge or tagging: exact-release-commit CI, distribution rights, and
+release/artifact review remain open. This narrow preview would not complete
+the physical-validation or broader V1 product gates. No solver physics,
+acceptance gate or baseline was changed for the assessment.

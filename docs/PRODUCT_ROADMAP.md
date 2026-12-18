@@ -11,6 +11,9 @@ The existing numerical evidence and detailed development history remain in
 prototype; the milestones below define a future v1, not an existing release.
 The current gate-by-gate assessment is in
 [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md).
+The narrower proposed v0.1.0 CPU research preview and its separate release
+gate are described in [RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md);
+they do not replace the V1 milestones.
 
 ## Agreed order and v1 scope
 

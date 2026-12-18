@@ -27,10 +27,10 @@ refinement or physical-parameter tuning.
 [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md) assesses the solver at
 `c2ede009726256a1454f42d48926443c5c8fa445`. V1 remains **blocked** by
 circular numerical/physical evidence, the shared application/data contract,
-GUI, and completion of the multi-platform release-CI gate. A clean Windows
-CPython 3.12.9 wheel installation is qualified; see the follow-up below.
-Bounded line and roller results remain research modes outside the specified
-V1 product scope.
+GUI. The specified CPU release-CI matrix now passes; scientific validation
+and the shared application/data contract and GUI remain open. Bounded line
+and roller results remain research modes outside the specified V1 product
+scope.
 
 The CPU backend smoke check and tracked point-case configuration parsing
 passed. The 200 N `(ny,nx)=(33,49)` CPU CLI example accepted a root with
@@ -109,16 +109,25 @@ On the development Windows CPython 3.12.9 environment, wheel and sdist builds,
 artifact checks, and isolated external installs of both artifacts passed. Both
 installed auditors requalified the packaged fixture with valid provenance;
 CLI, CPU backend and lightweight case checks also passed. This local build
-used the active worktree, not a clean checkout. The hosted workflow matrix has
-not yet run, so Linux/macOS, Windows Python 3.11/3.13 and clean-runner behavior
-remain unverified. Do not treat the workflow definition or local smoke as a
-passed release-CI gate.
+used the active worktree, not a clean checkout. The clean-runner results are
+recorded in the hosted follow-up below.
 
 The changed Python helpers pass Ruff and compile checks.
 `ruff check . --exclude .kilo` passes locally; unrestricted `ruff check .`
 still finds one E501 in the unrelated, untracked local `.kilo` tree. That tree
 is not part of the clean GitHub checkout. Full local `pytest -q` passed 1117
 tests with one skip and three existing PyTorch warnings.
+
+**Hosted follow-up:** the first run exposed a test collection failure because
+the `pytest` console script did not put the checkout root on `sys.path`; using
+`python -m pytest` fixed it. Hosted run
+[50246851746](https://github.com/jan87-code/ehl-python-solver/actions/runs/50246851746)
+passed all six jobs: Ubuntu wheel/sdist build, artifact verification, Ruff and
+10 focused tests, plus installed-artifact checks on Windows Python
+3.11/3.12/3.13, Ubuntu 3.12 and macOS 3.12. Distribution and log artifacts
+uploaded successfully. The qualified boundary is this CPU package smoke
+matrix; GPU installation, a desktop installer and physical EHL validation
+remain outside it.
 
 ## Shared contact geometry and dry-contact foundation (2026-11-19)
 
@@ -1347,9 +1356,10 @@ the physical model.
 - [x] Python packaging, Codex guidance and optional GPU backend
 - [x] Non-editable CPU wheel install and CLI/audit smoke on Windows 11,
   CPython 3.12.9; see the clean-install milestone above.
-- [ ] Release-grade CPU CI and supported-platform/Python installation matrix:
-  workflow is implemented in `.github/workflows/cpu-release-validation.yml`;
-  hosted matrix results remain pending.
+- [x] CPU release-validation CI: clean Ubuntu wheel/sdist build, Ruff,
+  focused tests and non-editable install smoke passed on Windows Python
+  3.11/3.12/3.13, Ubuntu 3.12 and macOS 3.12; see run
+  [50246851746](https://github.com/jan87-code/ehl-python-solver/actions/runs/50246851746).
 - [x] Analytical Hertz reference and unit tests
 - [x] FFT linear convolution parity with direct CPU reference (generic kernel)
 - [x] Half-space elasticity: singularity-aware cell-integrated DC-FFT kernel

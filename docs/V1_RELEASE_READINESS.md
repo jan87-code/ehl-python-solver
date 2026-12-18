@@ -9,13 +9,14 @@ product defined in [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md), not a claim that
 all research modes are ready to ship. Numerical root acceptance, spatial
 accuracy, provenance and experimental physical validation are distinct.
 
-**Follow-up (2026-12-18):** clean wheel installation was qualified only on
-Windows 11 / CPython 3.12.9. A CPU release-validation workflow now defines a
-clean Ubuntu build and a Windows/Ubuntu/macOS installation matrix, including
-source-distribution installation. Local Windows 3.12.9 wheel/sdist build,
-content verification and isolated-install smoke checks passed, but the
-hosted matrix has not yet run. This does not clear the release-CI gate or the
-independent physical-validation, application/data-contract or GUI blockers.
+**Follow-up (2026-12-18):** the CPU release-validation workflow passed its
+clean Ubuntu wheel/sdist build, artifact verification, Ruff and focused tests,
+plus non-editable wheel/sdist installs on Windows Python 3.11/3.12/3.13,
+Ubuntu 3.12 and macOS 3.12. See hosted run
+[50246851746](https://github.com/jan87-code/ehl-python-solver/actions/runs/50246851746).
+The first run's pytest collection failure was fixed by invoking pytest as a
+Python module. This clears only the specified CPU packaging/installation CI
+gate; physical validation, application/data-contract and GUI blockers remain.
 
 ## Capability matrix
 

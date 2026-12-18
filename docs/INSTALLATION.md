@@ -107,3 +107,11 @@ per-platform qualification logs are uploaded as workflow artifacts for 14
 days. Each job has a 30-minute timeout. Passing this workflow will qualify
 those package/install checks only, not physical EHL validation or a desktop
 installer.
+
+The first hosted run found a test-discovery issue from invoking the `pytest`
+console script; the workflow now uses `python -m pytest`. Run
+[50246851746](https://github.com/jan87-code/ehl-python-solver/actions/runs/50246851746)
+passed the Ubuntu build/check job and all five installation jobs: Windows
+Python 3.11/3.12/3.13, Ubuntu 3.12 and macOS 3.12. This qualifies the stated
+CPU wheel/sdist smoke matrix only; it is not GPU, physical EHL, or installer
+qualification.

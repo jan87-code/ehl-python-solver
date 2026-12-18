@@ -110,6 +110,27 @@ cancelled and interrupted. Independently show whether a case lies within a
 validated model envelope and whether spatial/domain accuracy was assessed.
 Those labels are separate from the solver's convergence status.
 
+### Current implementation boundary
+
+The CPU circular point-contact path now has a shared service in
+`ehl_solver.application`; the existing `ehl-run` command delegates through a
+thin CLI adapter. The service reuses the validated `PointContactCase`, current
+workspace guard, saved-state audits, and standard run-summary output. Its
+version-1 result/preflight models, typed request/progress events and
+structured operational errors support case loading, advisory preflight,
+numerical acceptance or rejection, and independent CPU audit. The accepted
+50 N, 33x33 case has exercised the complete service path.
+`accepted` means numerical root acceptance only; physical validation remains
+explicitly incomplete in the report.
+
+This is not completion of R2. Existing flat case JSON and on-disk reports
+remain in their legacy formats; `schema_version=1` is currently present on
+the preflight and result models only. This service is point-contact CPU-only:
+finite-roller preflight, execution, qualification and postprocessing remain
+separate.
+There is no isolated worker or safe cancellation contract, and the GUI,
+portable result reader and migration workflow remain unimplemented.
+
 ## R3 — GUI
 
 Working assumption: a local desktop application for this workstation, with

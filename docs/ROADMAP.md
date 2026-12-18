@@ -26,9 +26,10 @@ refinement or physical-parameter tuning.
 
 [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md) assesses the solver at
 `c2ede009726256a1454f42d48926443c5c8fa445`. V1 remains **blocked** by
-circular numerical/physical evidence, the shared application/data contract,
-GUI. The specified CPU release-CI matrix now passes; scientific validation
-and the shared application/data contract and GUI remain open. Bounded line
+circular numerical/physical evidence, the incomplete shared application/data
+contract, and GUI. The specified CPU release-CI matrix now passes; the shared
+application service has been established only for the circular CPU
+point-contact path, so the complete contract and GUI remain open. Bounded line
 and roller results remain research modes outside the specified V1 product
 scope.
 
@@ -128,6 +129,35 @@ passed all six jobs: Ubuntu wheel/sdist build, artifact verification, Ruff and
 uploaded successfully. The qualified boundary is this CPU package smoke
 matrix; GPU installation, a desktop installer and physical EHL validation
 remain outside it.
+
+## Shared point-contact application workflow
+
+The orchestration for the existing CPU circular point-contact runner now lives
+in `ehl_solver.application`, and `ehl-run` is a thin compatibility adapter
+that preserves its existing arguments and helper exports. The service uses
+the validated SI `PointContactCase`, existing FFT workspace guard,
+accepted-seed re-audit, solver acceptance rules, independent CPU audit and
+standard run-summary writer. It returns typed preflight, progress, result and
+error data; iteration progress remains `running` and cannot imply an accepted
+root. `schema_version=1` is currently present on the in-process preflight and
+result models only, not the existing flat case JSON or saved-summary formats.
+
+The accepted 50 N `(ny,nx)=(33,33)` case passes through this service to an
+independently audited numerical result; this is numerical acceptance, not
+physical validation. Focused tests also cover resource and output-directory
+blockers, progress-callback errors, numerical rejection and the CLI failure
+adapter. No EHL physics, numerical tolerance or acceptance gate changed, and
+no large solve was launched.
+
+The application/CLI regression set passed 28 tests; full `pytest -q` passed
+1121 tests with one skip and three existing PyTorch warnings. Ruff passed for
+the repository excluding the unrelated untracked `.kilo` directory; full
+`ruff check .` reports its pre-existing E501.
+
+This is a point-contact CPU service only. Finite-roller execution remains
+separate; worker isolation, safe cancellation, a portable saved-result reader,
+versioned on-disk schemas and the GUI remain open. Accordingly, the full R2
+application/data contract and V1 readiness are still blocked.
 
 ## Shared contact geometry and dry-contact foundation (2026-11-19)
 

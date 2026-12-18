@@ -1,6 +1,6 @@
 import json
 
-from ehl_solver import prototype_cli
+from ehl_solver import application, prototype_cli
 from ehl_solver.property_load_newton import PropertyLoadNewtonError
 
 
@@ -13,7 +13,7 @@ def test_failure_without_valid_root_writes_report(tmp_path, monkeypatch):
             diagnostics={"iteration": 0},
         )
 
-    monkeypatch.setattr(prototype_cli, "_solve_property_load_state", fail_before_valid_root)
+    monkeypatch.setattr(application, "_solve_property_load_state", fail_before_valid_root)
 
     output = tmp_path / "rejected"
     assert prototype_cli.main(["--output", str(output), "--no-plots"]) == 1

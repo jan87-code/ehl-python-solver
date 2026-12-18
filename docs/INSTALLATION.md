@@ -88,4 +88,5 @@ console command.
 
 This smoke test does not qualify clean installation across all declared Python
 versions or operating systems, a clean-machine Windows installer, GPU
-installation, the full release CI matrix, or physical EHL validation.
+installation, or physical EHL validation. Only a wheel build/install was
+tested; a source-distribution build/install still needs a release check.

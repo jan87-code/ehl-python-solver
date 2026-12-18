@@ -83,8 +83,8 @@ tree. Pip resolved NumPy 2.5.5, SciPy 1.18.1, Matplotlib 3.11.2 and Plotly
   reports the unrelated pre-existing untracked `.kilo` E501.
 
 Python 3.11/3.13, Linux, macOS, clean-machine installer distribution,
-GPU-install compatibility and release CI remain untested. The source
-comparison/plotting example remains checkout-only. See
+GPU-install compatibility, source-distribution build/install and release CI
+remain untested. The source comparison/plotting example remains checkout-only. See
 [`INSTALLATION.md`](INSTALLATION.md) for the install steps and explicit
 support evidence. No expensive finite-roller solve, physics/tolerance change,
 or release tag was made.

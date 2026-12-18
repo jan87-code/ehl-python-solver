@@ -24,6 +24,7 @@ from ehl_solver.property_load_newton import (
 )
 from ehl_solver.property_warm import WarmPropertyRoot
 from ehl_solver.prototype import (
+    DEFAULT_MAXIMUM_PHYSICAL_NODES,
     PointContactCase,
     audit_history,
     audit_root,
@@ -52,7 +53,7 @@ class ApplicationRunRequest:
 @dataclass(frozen=True)
 class PreflightCheck:
     name: str
-    status: Literal["pass", "blocker"]
+    status: Literal["pass", "warning", "blocker"]
     detail: str
 
 
@@ -124,13 +125,18 @@ def atomic_write_text(path: str | Path, text: str) -> None:
     temporary_path.replace(path)
 
 
-def load_point_case(path: str | Path | None = None) -> PointContactCase:
+def load_point_case(
+    path: str | Path | None = None, *, maximum_physical_nodes: int | None = None
+) -> PointContactCase:
     """Load the existing flat SI JSON format into the validated case model."""
     if path is None:
-        return PointContactCase()
-    values = json.loads(Path(path).read_text(encoding="utf-8"))
+        values = {}
+    else:
+        values = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(values, dict):
         raise ValueError("Point-contact case JSON must be an object")
+    if maximum_physical_nodes is not None:
+        values["maximum_physical_nodes"] = maximum_physical_nodes
     return PointContactCase(**values)
 
 
@@ -149,7 +155,15 @@ def preflight_run(request: ApplicationRunRequest) -> CasePreflight:
             "case_validation", "pass", "PointContactCase validated its SI inputs and grid."
         ),
         PreflightCheck(
-            "physical_node_budget", "pass", f"{nodes} nodes are within the case budget."
+            "physical_node_budget",
+            "warning" if case.maximum_physical_nodes > DEFAULT_MAXIMUM_PHYSICAL_NODES else "pass",
+            f"Grid has {nodes} nodes; configured limit is {case.maximum_physical_nodes}. "
+            + (
+                f"The configured limit exceeds the default {DEFAULT_MAXIMUM_PHYSICAL_NODES}; "
+                "memory and convergence are not guaranteed."
+                if case.maximum_physical_nodes > DEFAULT_MAXIMUM_PHYSICAL_NODES
+                else f"Default limit is {DEFAULT_MAXIMUM_PHYSICAL_NODES}."
+            ),
         ),
     ]
 
@@ -217,7 +231,7 @@ def preflight_run(request: ApplicationRunRequest) -> CasePreflight:
     checks_tuple = tuple(checks)
     return CasePreflight(
         schema_version=1,
-        ready=all(check.status == "pass" for check in checks_tuple),
+        ready=all(check.status != "blocker" for check in checks_tuple),
         grid_nodes=nodes,
         fft_workspace_bytes=fft_bytes,
         workspace_limit_bytes=request.workspace_limit_bytes,

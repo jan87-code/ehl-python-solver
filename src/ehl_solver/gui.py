@@ -20,7 +20,7 @@ from ehl_solver.application_worker import (
     ApplicationWorkerError,
     ApplicationWorkerEvent,
 )
-from ehl_solver.prototype import PointContactCase
+from ehl_solver.prototype import DEFAULT_MAXIMUM_PHYSICAL_NODES, PointContactCase
 from ehl_solver.results import SavedResult, load_results
 
 _CASE_FIELDS = (
@@ -38,6 +38,7 @@ _CASE_FIELDS = (
     ("domain_half_width_x_m", "x half-domain [m]", float),
     ("domain_half_width_y_m", "y half-domain [m]", float),
 )
+_ADVANCED_FIELDS = (("maximum_physical_nodes", "Maximum grid nodes", int),)
 
 
 class GuiDependencyError(RuntimeError):
@@ -82,12 +83,16 @@ def _load_qt():
     return qt_core, qt_widgets
 
 
+def _gui_settings(qt_core):
+    return qt_core.QSettings("EHL Solver", "EHL Solver")
+
+
 def build_point_case(
     values: Mapping[str, str], base_case: PointContactCase | None = None
 ) -> PointContactCase:
     """Parse editable SI fields through the existing validated case model."""
     data = asdict(base_case or PointContactCase())
-    for field in _CASE_FIELDS:
+    for field in _CASE_FIELDS + _ADVANCED_FIELDS:
         key, converter = field[0], field[2]
         raw = values.get(key, str(data[key])).strip()
         if not raw and key.startswith("domain_half_width_"):
@@ -245,7 +250,7 @@ def _make_poller_class(QtCore):
     return WorkerPoller
 
 
-def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None):
+def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings=None):
     """Create the Qt window lazily so CPU-only installs can import this module."""
     QtCore, QtWidgets = _load_qt() if qt is None else qt
     from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
@@ -259,6 +264,7 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None):
         def __init__(self):
             super().__init__()
             self.workflow = workflow or GuiWorkflow()
+            self.settings = settings if settings is not None else _gui_settings(QtCore)
             self._base_case = PointContactCase()
             self._poller = None
             self._result: SavedResult | None = None
@@ -272,6 +278,9 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None):
             self.resize(1100, 800)
             self._build_ui()
             self._populate_case(self._base_case)
+            self.case_edits["maximum_physical_nodes"].setText(
+                str(self.settings.value("maximum_physical_nodes", DEFAULT_MAXIMUM_PHYSICAL_NODES))
+            )
 
         def _build_ui(self):
             central = QtWidgets.QWidget(self)
@@ -293,6 +302,23 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None):
             self.load_case_button.clicked.connect(self._choose_case)
             case_layout.addWidget(self.load_case_button, 4, 2, 1, 2)
             root_layout.addWidget(case_group)
+
+            advanced_group = QtWidgets.QGroupBox("Advanced settings")
+            advanced_layout = QtWidgets.QHBoxLayout(advanced_group)
+            limit_edit = QtWidgets.QLineEdit()
+            self.case_edits["maximum_physical_nodes"] = limit_edit
+            limit_edit.setToolTip(
+                "Supported limits: 20000, 30000, 40000, 50000, 70000, "
+                "100000, 300000, 1100000."
+            )
+            advanced_layout.addWidget(QtWidgets.QLabel("Maximum grid nodes"))
+            advanced_layout.addWidget(limit_edit)
+            self.grid_nodes_label = QtWidgets.QLabel()
+            advanced_layout.addWidget(self.grid_nodes_label, 1)
+            root_layout.addWidget(advanced_group)
+            for key in ("ny", "nx", "maximum_physical_nodes"):
+                self.case_edits[key].textChanged.connect(self._update_grid_nodes)
+            limit_edit.editingFinished.connect(self._save_node_limit)
 
             output_row = QtWidgets.QHBoxLayout()
             self.output_edit = QtWidgets.QLineEdit()
@@ -349,6 +375,32 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None):
             root_layout.addWidget(plot_group, 1)
             self.setCentralWidget(central)
 
+        def _node_limit(self):
+            value = int(self.case_edits["maximum_physical_nodes"].text().strip())
+            return PointContactCase(maximum_physical_nodes=value).maximum_physical_nodes
+
+        def _save_node_limit(self):
+            try:
+                value = self._node_limit()
+            except ValueError as exc:
+                self.status_label.setText(f"Invalid maximum grid nodes: {exc}")
+                return False
+            self.settings.setValue("maximum_physical_nodes", value)
+            self.settings.sync()
+            if self.settings.status() != QtCore.QSettings.Status.NoError:
+                self.status_label.setText("Unable to save maximum grid nodes to GUI settings.")
+                return False
+            return True
+
+        def _update_grid_nodes(self):
+            try:
+                nodes = int(self.case_edits["ny"].text()) * int(self.case_edits["nx"].text())
+                nodes_text = str(nodes)
+            except ValueError:
+                nodes_text = "invalid grid"
+            limit = self.case_edits["maximum_physical_nodes"].text().strip() or "unset"
+            self.grid_nodes_label.setText(f"Grid nodes: {nodes_text}; limit: {limit}")
+
         def _populate_case(self, case: PointContactCase):
             self._base_case = case
             values = asdict(case)
@@ -373,7 +425,7 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None):
             if not path:
                 return
             try:
-                case = load_point_case(path)
+                case = load_point_case(path, maximum_physical_nodes=self._node_limit())
                 self._populate_case(case)
                 self.status_label.setText(f"Loaded case: {Path(path).name}")
             except Exception as exc:
@@ -394,6 +446,8 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None):
         def _start_run(self):
             try:
                 case = self._read_case()
+                if not self._save_node_limit():
+                    raise ValueError("Unable to persist maximum grid nodes in GUI settings.")
                 output = self.output_edit.text().strip()
                 if not output:
                     raise ValueError("Choose a new run output directory.")

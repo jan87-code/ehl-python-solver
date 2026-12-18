@@ -25,6 +25,8 @@ from ehl_solver.hertz import circular_point_contact
 from ehl_solver.property_load_newton import PropertyLoadSystem, verify_seed
 from ehl_solver.property_reynolds import admissible, mass_audit
 
+DEFAULT_MAXIMUM_PHYSICAL_NODES = 20000
+
 
 @dataclass(frozen=True)
 class PointContactCase:
@@ -42,7 +44,7 @@ class PointContactCase:
     domain_half_width_x_m: float | None = None
     domain_half_width_y_m: float | None = None
     transport: str = "donor"
-    maximum_physical_nodes: int = 20000
+    maximum_physical_nodes: int = DEFAULT_MAXIMUM_PHYSICAL_NODES
 
     def __post_init__(self):
         for name in (

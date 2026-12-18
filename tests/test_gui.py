@@ -20,6 +20,16 @@ from ehl_solver.gui import (
 from ehl_solver.prototype import PointContactCase
 
 
+@pytest.fixture(autouse=True)
+def isolate_gui_settings(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "ehl_solver.gui._gui_settings",
+        lambda qt_core: qt_core.QSettings(
+            str(tmp_path / "default-settings.ini"), qt_core.QSettings.Format.IniFormat
+        ),
+    )
+
+
 class FakeWorker:
     def __init__(self, request, events=()):
         self.request = request
@@ -127,6 +137,167 @@ def test_workflow_runs_existing_preflight_before_starting_worker(tmp_path):
     assert instances[0].started
     assert instances[0].request.plots is False
     assert instances[0].request.case == _small_case()
+
+
+def test_gui_node_budget_persists_and_reaches_worker(tmp_path, monkeypatch):
+    app, qt = _qt_app(monkeypatch)
+    settings_path = str(tmp_path / "settings.ini")
+    settings = qt[0].QSettings(settings_path, qt[0].QSettings.Format.IniFormat)
+    failure = ApplicationWorkerEvent(
+        "error",
+        error=ApplicationWorkerError(code="test", phase="worker", message="done"),
+    )
+    workers = []
+
+    def create_worker(request):
+        worker = FakeWorker(request, events=[failure])
+        workers.append(worker)
+        return worker
+
+    window = create_main_window(
+        workflow=GuiWorkflow(worker_factory=create_worker), qt=qt, settings=settings
+    )
+    try:
+        assert window.case_edits["maximum_physical_nodes"].text() == "20000"
+        window.case_edits["maximum_physical_nodes"].setText("30000")
+        window.case_edits["maximum_physical_nodes"].editingFinished.emit()
+        window.case_edits["nx"].setText("151")
+        window.case_edits["ny"].setText("151")
+        assert "22801" in window.grid_nodes_label.text()
+        assert "30000" in window.grid_nodes_label.text()
+        window.output_edit.setText(str(tmp_path / "run"))
+        window._start_run()
+        _wait_for_window_worker(window, app)
+        assert workers[0].request.case.maximum_physical_nodes == 30000
+        assert workers[0].request.case.nx == 151
+        assert "WARNING: physical_node_budget" in window.preflight_text.toPlainText()
+    finally:
+        window.close()
+        app.processEvents()
+
+    reloaded = qt[0].QSettings(settings_path, qt[0].QSettings.Format.IniFormat)
+    second = create_main_window(qt=qt, settings=reloaded)
+    try:
+        assert second.case_edits["maximum_physical_nodes"].text() == "30000"
+        second._populate_case(_small_case())
+        assert second._read_case().maximum_physical_nodes == 30000
+    finally:
+        second.close()
+        app.processEvents()
+
+
+def test_gui_saves_typed_node_budget_on_focus_change(tmp_path, monkeypatch):
+    app, qt = _qt_app(monkeypatch)
+    from PySide6.QtTest import QTest
+
+    settings = qt[0].QSettings(
+        str(tmp_path / "settings.ini"), qt[0].QSettings.Format.IniFormat
+    )
+    window = create_main_window(qt=qt, settings=settings)
+    try:
+        window.show()
+        app.processEvents()
+        edit = window.case_edits["maximum_physical_nodes"]
+        edit.setFocus()
+        app.processEvents()
+        assert edit.hasFocus()
+        edit.selectAll()
+        QTest.keyClicks(edit, "50000")
+        window.output_edit.setFocus()
+        app.processEvents()
+        assert int(settings.value("maximum_physical_nodes")) == 50000
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_gui_saves_typed_node_budget_when_closing(tmp_path, monkeypatch):
+    app, qt = _qt_app(monkeypatch)
+    from PySide6.QtTest import QTest
+
+    settings = qt[0].QSettings(
+        str(tmp_path / "settings.ini"), qt[0].QSettings.Format.IniFormat
+    )
+    window = create_main_window(qt=qt, settings=settings)
+    window.show()
+    app.processEvents()
+    edit = window.case_edits["maximum_physical_nodes"]
+    edit.setFocus()
+    app.processEvents()
+    assert edit.hasFocus()
+    edit.selectAll()
+    QTest.keyClicks(edit, "50000")
+    window.close()
+    app.processEvents()
+    assert int(settings.value("maximum_physical_nodes")) == 50000
+
+
+@pytest.mark.parametrize("value", ["not-a-number", "0", "20001", "1100001"])
+def test_gui_rejects_invalid_node_budgets_without_persisting(
+    tmp_path, monkeypatch, value
+):
+    app, qt = _qt_app(monkeypatch)
+    settings = qt[0].QSettings(
+        str(tmp_path / "settings.ini"), qt[0].QSettings.Format.IniFormat
+    )
+    window = create_main_window(qt=qt, settings=settings)
+    errors = []
+    monkeypatch.setattr(window, "_show_error", errors.append)
+    try:
+        window.case_edits["maximum_physical_nodes"].setText(value)
+        window.case_edits["maximum_physical_nodes"].editingFinished.emit()
+        window.output_edit.setText(str(tmp_path / "run"))
+        window._start_run()
+        assert errors
+        assert window.workflow.worker is None
+        assert settings.value("maximum_physical_nodes") is None
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_gui_loads_large_case_using_configured_budget(tmp_path, monkeypatch):
+    app, qt = _qt_app(monkeypatch)
+    settings = qt[0].QSettings(
+        str(tmp_path / "settings.ini"), qt[0].QSettings.Format.IniFormat
+    )
+    case_path = tmp_path / "large.json"
+    case_path.write_text(json.dumps({"nx": 151, "ny": 151}), encoding="utf-8")
+    window = create_main_window(qt=qt, settings=settings)
+    monkeypatch.setattr(
+        qt[1].QFileDialog,
+        "getOpenFileName",
+        lambda *args: (str(case_path), "JSON case (*.json)"),
+    )
+    try:
+        window.case_edits["maximum_physical_nodes"].setText("30000")
+        window._choose_case()
+        assert window._read_case().maximum_physical_nodes == 30000
+        assert window._read_case().nx == 151
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_gui_rejects_grid_exceeding_configured_budget(tmp_path, monkeypatch):
+    app, qt = _qt_app(monkeypatch)
+    settings = qt[0].QSettings(
+        str(tmp_path / "settings.ini"), qt[0].QSettings.Format.IniFormat
+    )
+    window = create_main_window(qt=qt, settings=settings)
+    errors = []
+    monkeypatch.setattr(window, "_show_error", errors.append)
+    try:
+        window.case_edits["nx"].setText("151")
+        window.case_edits["ny"].setText("151")
+        window.output_edit.setText(str(tmp_path / "run"))
+        window._start_run()
+        assert "22801" in errors[0]
+        assert "20000" in errors[0]
+        assert window.workflow.worker is None
+    finally:
+        window.close()
+        app.processEvents()
 
 
 def test_blocked_preflight_never_starts_worker(tmp_path):

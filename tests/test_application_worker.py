@@ -1,6 +1,6 @@
 import json
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from ehl_solver.application import (
@@ -58,8 +58,9 @@ class FakeProcess:
 
 def test_spawn_worker_completes_and_cleans_up(tmp_path):
     output = tmp_path / "accepted"
+    case = replace(small_case(), maximum_physical_nodes=30000)
     worker = ApplicationWorker(
-        ApplicationRunRequest(case=small_case(), output_directory=output, plots=False)
+        ApplicationRunRequest(case=case, output_directory=output, plots=False)
     )
     worker.start()
     try:
@@ -71,6 +72,9 @@ def test_spawn_worker_completes_and_cleans_up(tmp_path):
     assert terminal.result is not None
     assert terminal.result.accepted
     assert terminal.result.independent_audit["numerically_accepted"]
+    assert terminal.result.case.maximum_physical_nodes == 30000
+    assert json.loads((output / "case.json").read_text())["maximum_physical_nodes"] == 30000
+    assert any(check.status == "warning" for check in terminal.result.preflight.checks)
     assert any(event.kind == "progress" for event in events)
     assert not worker.is_alive
 

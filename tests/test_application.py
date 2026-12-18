@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -42,6 +43,24 @@ def test_preflight_reports_resource_and_existing_output_blockers(tmp_path):
     } == {"fft_workspace", "output_directory"}
     with pytest.raises(ApplicationError, match="fft_workspace"):
         run_application(request)
+
+
+def test_preflight_warns_for_explicit_higher_node_budget(tmp_path):
+    case = replace(small_case(), ny=151, nx=151, maximum_physical_nodes=30000)
+    preflight = preflight_run(ApplicationRunRequest(case, tmp_path / "run"))
+
+    check = next(c for c in preflight.checks if c.name == "physical_node_budget")
+    assert preflight.ready
+    assert check.status == "warning"
+    assert "22801" in check.detail
+    assert "30000" in check.detail
+    assert "20000" in check.detail
+
+    limited = preflight_run(
+        ApplicationRunRequest(case, tmp_path / "limited", workspace_limit_bytes=1)
+    )
+    assert not limited.ready
+    assert any(c.name == "fft_workspace" and c.status == "blocker" for c in limited.checks)
 
 
 def test_progress_callback_failure_is_reported_without_starting_run(tmp_path):

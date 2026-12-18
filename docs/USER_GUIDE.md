@@ -241,6 +241,18 @@ shows field-integrated force and pressure first moments, numerical
 qualification, provenance, artifact integrity and the explicit
 not-physically-validated status.
 
+Under **Advanced settings**, **Maximum grid nodes** defaults to 20,000 and
+persists between GUI sessions. Enter one of the explicit supported budgets:
+20,000, 30,000, 40,000, 50,000, 70,000, 100,000, 300,000 or 1,100,000
+(without commas). The displayed grid-node count is `ny * nx`. Set the budget
+before loading a larger case: the GUI setting overrides the case JSON's
+`maximum_physical_nodes` while loading and running that case. The effective
+budget is recorded in the saved case. Invalid budgets and grids above the
+configured budget are rejected; a budget above the default produces a
+preflight warning but does not itself block execution. The existing FFT
+workspace guard still applies. These budgets do not guarantee sufficient
+memory, convergence, grid independence or physical validation.
+
 The GUI is intentionally limited to the supported CPU circular point-contact
 workflow. It does not expose finite-roller or GPU modes, run comparison, or
 export controls. Versioned bundles are integrity-checked; legacy bundles

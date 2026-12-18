@@ -4301,3 +4301,19 @@ The source distribution now excludes development test scripts while retaining
 the three required audit fixtures. Rights and exact-final-commit CI remain
 open; see the gate and third-party inventory in
 [RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md).
+
+## Configurable GUI point-grid budget (2026-12-18)
+
+The GUI's Advanced settings expose and persist the existing explicit
+point-contact node budgets (default 20,000). The current node count and limit
+are displayed; preflight warns for an elevated limit without blocking a case
+within that limit. The validated case, spawned worker and saved case retain the
+selected budget. Existing allowed-budget, FFT workspace and numerical
+acceptance checks are unchanged. GUI tests exercise a synthetic 151x151 case
+without solving it; the spawned-worker regression uses the inexpensive 50 N,
+33x33 case with a 30,000-node budget. A full CPU test run passed 1,169 tests
+with one skip; the final focused application/worker/GUI run passed 42 tests.
+Full Ruff reports a pre-existing error in the untracked `.kilo` tree; Ruff
+passes with that tree excluded. Larger grids, convergence and physical
+validation are not qualified by these tests. The standalone evaluation
+installation remains a separate build and is not automatically updated.

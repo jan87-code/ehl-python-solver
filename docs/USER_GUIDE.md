@@ -7,8 +7,9 @@ Future model choices and the broader release plan are in
 Today you put physical inputs in a JSON case file, run one terminal command,
 and open the generated report and plots. Routine cases do not require editing
 Python or supplying a MATLAB file. The current prototype is steady,
-isothermal, circular point or classical line contact on CPU. Physical validation is still
-incomplete: numerical convergence alone is not an accuracy guarantee.
+isothermal, circular point or classical line contact on CPU, with optional
+CUDA elasticity for line contact. Physical validation is still incomplete:
+numerical convergence alone is not an accuracy guarantee.
 
 ## 1. Create your input file
 
@@ -220,7 +221,7 @@ workflow.
 
 ## Optional desktop GUI
 
-Install the optional desktop dependency and launch the CPU interface:
+Install the optional desktop dependency and launch the interface:
 
 ```powershell
 python -m pip install ".[gui]"
@@ -229,8 +230,8 @@ ehl-gui
 
 Select **Circular point contact** or **Classical line contact**. The GUI
 loads corresponding JSON cases, validates edited SI inputs
-with the shared case model, runs the shared preflight, and starts the
-isolated CPU worker without blocking the interface. It displays progress,
+with the shared case model, runs the shared preflight, and starts an
+isolated worker without blocking the interface. It displays progress,
 worker errors and cancellation/interruption status, and can open version-1
 point and version-2 line bundles with `load_results()`. Saved pressure is plotted in GPa,
 film thickness in nm, and x/y coordinates in mm, all derived from the stored
@@ -241,6 +242,19 @@ shows field-integrated force and pressure first moments for point contact,
 or line load in N/m for line contact, numerical
 qualification, provenance, artifact integrity and the explicit
 not-physically-validated status.
+
+Select **CPU**, **Auto** or **CUDA**. CPU is the compatibility default.
+Auto attempts CUDA for line contact and reports a CPU fallback when CUDA is
+unavailable or its FFT estimate exceeds half of currently free GPU memory;
+point contact uses CPU with a warning. Explicit CUDA blocks preflight rather
+than falling back. The FFT estimate is not a complete working-set estimate,
+so allocation failures remain possible and are reported as worker errors.
+The line CUDA path runs only the elasticity FFT on the GPU; the CPU performs
+Reynolds/JFO, load control and independent audits, with pressure and
+displacement transfers during each coupling iteration. The current point
+application has no CUDA adapter; the separate hybrid JFO research path is not
+the application solver. Runtime metadata records the selection and available
+GPU details. Cancellation is cooperative between line coupling iterations.
 
 Under **Advanced settings**, **Maximum grid nodes** defaults to 20,000 and
 persists between GUI sessions. Enter one of the explicit supported budgets:
@@ -284,8 +298,9 @@ Line runs save source hashes and a source snapshot. When the source tree is
 dirty or its Git status is unavailable, the checkout revision is not claimed
 as the exact execution commit and bundle provenance is labeled incomplete.
 
-The GUI is limited to the CPU circular point and classical line workflows.
-It does not expose finite-roller or GPU modes, run comparison, or
+The GUI is limited to circular point and classical line workflows, with CUDA
+elasticity available for line contact only. It does not expose finite-roller
+modes, run comparison, or
 export controls. Versioned bundles are integrity-checked; legacy bundles
 require an explicit confirmation and remain provenance-incomplete. Interrupted
 and rejected bundles retain their status, while tampered bundles are rejected.

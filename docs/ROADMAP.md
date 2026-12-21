@@ -8,6 +8,53 @@ in the first public research release. Transient and thermal modes remain
 future work. See [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md) for the
 separate full-V1 assessment.
 
+### CUDA-assisted line application (2026-12-21)
+
+The shared service and GUI now offer CPU (default), Auto and CUDA selection.
+The existing line solver offloads only its float64 elasticity FFT to CUDA;
+CPU Reynolds/JFO and load control exchange vectors with the GPU each coupling
+iteration. Independent final flux, N/m load and direct elasticity audits
+remain CPU-only. Explicit CUDA blocks on missing/incompatible hardware or
+insufficient preflight memory; Auto warns and falls back before execution.
+The guard estimates FFT workspace, not the complete working set. Runtime OOM
+is reported as an error, not a numerically rejected root.
+
+On Windows 11 / CPython 3.12.9, NVIDIA RTX A2000 Laptop GPU (4 GiB), driver
+597.34, PyTorch 2.11.0+cu128 / CUDA 12.8, the 65-node 1,000 N/m case passed
+the GUI, spawned CUDA worker, independent audit, journal and saved-result
+reopening. Pressure, film and load matched a CPU run at the existing `2e-9`
+relative criteria. An independently installed wheel in a new environment
+outside the checkout also accepted this case: relative load error `8.64e-10`,
+mass maximum `2.71e-11`, local/global balance `7.03e-11` / `8.82e-11`,
+and direct elasticity discrepancy `2.42e-16`. The tested development-worktree
+wheel SHA-256 was
+`3d42da246d86acb0ba5b46174f6ddf99afeb41943ae8bb9863593d6604ce2dd7`.
+This is one numerical case, not an operating envelope, physical validation,
+or a speedup claim.
+
+The final full suite passed 1,215 tests, with one skip and 11 warnings.
+CPU/CUDA worker cancellation, fallback, incompatible builds, memory
+preflight and simulated GPU allocation failure were also exercised.
+`ruff check .` reports the existing E501 in the unrelated untracked `.kilo`
+tree; excluding that tree passes.
+
+The current point application uses a different CPU nonlinear solver and
+cannot use the separate hybrid CUDA JFO/CPU SuperLU research correction
+without an application adapter and its own end-to-end acceptance evidence.
+Explicit point CUDA is therefore blocked; Auto uses CPU with a warning.
+No claim is made for ROCm, other GPU platforms, large grids or other cases.
+No numerical physics or acceptance gates changed.
+
+GPU path inventory:
+
+| Existing path | Scope and application status |
+| --- | --- |
+| Point signed full-film CUDA Newton | Mathematical verification path, not a cavitating application solver. |
+| Point limited JFO hybrid CUDA/CPU SuperLU | Separate donor/MC research solver with selected numerical evidence; not the point application solver or GUI. |
+| Line Picard with CUDA elasticity | Exposed in the shared application and GUI for the bounded case above; Reynolds, load control and audits remain on CPU. |
+| Line hybrid CUDA JFO Newton/CPU SuperLU | Separate research solver, not the shared application path. |
+| Finite-roller hybrid CUDA/CPU SuperLU | Separate research workflow, not exposed by the shared point/line application or GUI. |
+
 ### Classical line contact in the shared application (2026-12-21)
 
 The GUI and spawned CPU worker now use the existing load-controlled 1-D
@@ -83,10 +130,10 @@ application/data contract; see
 [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md) assesses the solver at
 `c2ede009726256a1454f42d48926443c5c8fa445`. V1 remains **blocked** by
 circular numerical/physical evidence and the incomplete shared
-application/data contract. The specified CPU release-CI matrix now passes;
-the shared application service and minimal GUI have evidence only for the
-circular CPU point-contact path. Bounded line and roller results remain
-research modes outside the specified V1 product scope.
+application/data contract. The specified CPU release-CI matrix passed for
+that historical assessment. Subsequent bounded line application evidence is
+recorded above; it does not qualify the earlier release candidate. Roller
+results remain separate research workflows.
 
 The CPU backend smoke check and tracked point-case configuration parsing
 passed. The 200 N `(ny,nx)=(33,49)` CPU CLI example accepted a root with

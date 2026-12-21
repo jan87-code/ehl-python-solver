@@ -93,7 +93,7 @@ def audit_saved_line_solution(case, path):
         )
 
 
-def run_line_case(request, progress_callback, cancellation_requested):
+def run_line_case(request, backend_assessment, progress_callback, cancellation_requested):
     from ehl_solver.application import (
         ApplicationProgress,
         _CancellationRequested,
@@ -108,6 +108,8 @@ def run_line_case(request, progress_callback, cancellation_requested):
     case = request.case
     if not isinstance(case, LineApplicationCase):
         raise TypeError("line execution requires a LineApplicationCase")
+    if backend_assessment is None or backend_assessment.status == "blocker":
+        raise ValueError("line execution requires a passing backend preflight")
     output = Path(request.output_directory)
     output.mkdir(parents=True, exist_ok=False)
     values = {"type": "classical_line_contact", **asdict(case)}
@@ -147,6 +149,7 @@ def run_line_case(request, progress_callback, cancellation_requested):
         "git_revision": revision if worktree_status == "clean" else None,
         "checkout_revision": revision,
         "source_worktree_status": worktree_status,
+        "backend": asdict(backend_assessment),
     }
     report["nondimensionalization"] = {
         "length_m": model.length_scale_m,
@@ -208,14 +211,17 @@ def run_line_case(request, progress_callback, cancellation_requested):
             raise _LineObserverInterrupted from exc
 
     write_report()
-    event("run_start")
+    event("run_start", backend=backend_assessment.selected)
     try:
         if cancellation_requested is not None and cancellation_requested():
             raise _CancellationRequested("Cancellation requested before solver setup.")
         root = solve_line_ehl_at_load(
             model,
             (case.h0_lower_m, case.h0_upper_m),
-            backend=make_backend("numpy"),
+            backend=(
+                make_backend("torch", "cuda")
+                if backend_assessment.selected == "cuda" else make_backend("numpy")
+            ),
             coupling_options={
                 "maximum_iterations_per_stage": request.maximum_iterations,
                 "iteration_observer": observe,
@@ -257,6 +263,13 @@ def run_line_case(request, progress_callback, cancellation_requested):
         else:
             raise RuntimeError("line observer stopped without a recorded cause") from exc
     except LineEHLLoadConvergenceError as exc:
+        cause = exc
+        while cause is not None:
+            if type(cause).__name__ == "OutOfMemoryError" and (
+                type(cause).__module__.startswith("torch")
+            ):
+                raise MemoryError(f"CUDA allocation failed during line solve: {cause}") from exc
+            cause = cause.__cause__
         report.update(
             status="rejected", failure_reason=str(exc),
             load_trials=[asdict(trial) for trial in exc.trials],

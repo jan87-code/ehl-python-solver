@@ -3,6 +3,8 @@ import time
 from dataclasses import asdict, replace
 from pathlib import Path
 
+import pytest
+
 from ehl_solver.application import (
     ApplicationRunRequest,
     digest,
@@ -102,13 +104,19 @@ def test_spawn_worker_cooperatively_cancels_without_promoting_checkpoint(tmp_pat
     assert any(event.kind == "progress" for event in events)
 
 
-def test_line_worker_cancels_at_a_coupling_boundary(tmp_path):
+@pytest.mark.parametrize("backend", ["cpu", "cuda"])
+def test_line_worker_cancels_at_a_coupling_boundary(tmp_path, backend):
     from ehl_solver.gui import _default_line_case
 
+    if backend == "cuda":
+        torch = pytest.importorskip("torch")
+        if not torch.cuda.is_available() or torch.version.cuda is None:
+            pytest.skip("NVIDIA CUDA is unavailable")
     output = tmp_path / "line-cancelled"
     worker = ApplicationWorker(
         ApplicationRunRequest(
-            case=_default_line_case(), output_directory=output, maximum_iterations=100
+            case=_default_line_case(), output_directory=output, maximum_iterations=100,
+            backend=backend,
         ),
         cancellation_grace_seconds=20,
     )
@@ -134,6 +142,50 @@ def test_line_worker_cancels_at_a_coupling_boundary(tmp_path):
     result = load_results(output)
     assert result.classification == "cancelled_run"
     assert result.diagnostic_history_status == "complete"
+    assert result.report["runtime"]["backend"]["selected"] == backend
+    assert not (output / "solution.npz").exists()
+
+
+def test_worker_gpu_allocation_failure_is_interrupted(tmp_path, monkeypatch):
+    import queue
+    import threading
+
+    torch = pytest.importorskip("torch")
+    from ehl_solver import application_backend, line_application
+    from ehl_solver.application_worker import _worker_entry
+    from ehl_solver.gui import _default_line_case
+    from ehl_solver.line_ehl import LineEHLConvergenceError, LineEHLLoadConvergenceError
+
+    def fail_solve(*args, **kwargs):
+        try:
+            try:
+                raise torch.cuda.OutOfMemoryError("synthetic GPU out of memory")
+            except torch.cuda.OutOfMemoryError as exc:
+                raise LineEHLConvergenceError("coupling failure", [], None) from exc
+        except LineEHLConvergenceError as exc:
+            raise LineEHLLoadConvergenceError("load failure", [], None) from exc
+
+    monkeypatch.setattr(
+        application_backend, "_cuda_resources", lambda: {"gpu_memory_free_bytes": 2**30}
+    )
+    monkeypatch.setattr(line_application, "make_backend", lambda *args: object())
+    monkeypatch.setattr(line_application, "solve_line_ehl_at_load", fail_solve)
+    output = tmp_path / "gpu-oom"
+    request = ApplicationRunRequest(
+        _default_line_case(), output, maximum_iterations=100, backend="cuda"
+    )
+    events = queue.Queue()
+    _worker_entry(request, threading.Event(), events)
+    messages = []
+    while not events.empty():
+        messages.append(events.get())
+    assert messages[-1].kind == "error"
+    assert messages[-1].error.code == "execution_failed"
+    assert "CUDA allocation failed" in messages[-1].error.message
+    saved = load_results(output)
+    assert saved.classification == "interrupted_run"
+    assert saved.diagnostic_history_status == "interrupted"
+    assert saved.report["runtime"]["backend"]["selected"] == "cuda"
     assert not (output / "solution.npz").exists()
 
 

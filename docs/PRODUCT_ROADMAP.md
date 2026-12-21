@@ -137,9 +137,11 @@ numerical acceptance or rejection, and independent CPU audit. The accepted
 `accepted` means numerical root acceptance only; physical validation remains
 explicitly incomplete in the report.
 
-The CPU application and GUI additionally support a bounded classical line
+The application and GUI additionally support a bounded classical line
 case through a separate typed SI configuration and version-2 1-D result
-bundle; the point CLI retains its existing interface. The locally qualified
+bundle; the point CLI retains its existing interface. The line path can
+optionally offload elasticity to CUDA while retaining CPU Reynolds, load
+control and audits. The point application has no CUDA adapter. The locally qualified
 65-node case and remaining limits are recorded in [ROADMAP.md](ROADMAP.md).
 This is not completion of R2. Existing flat point-case JSON and on-disk reports
 remain in their legacy formats; `schema_version=1` is currently present on
@@ -196,8 +198,9 @@ acceptance of the tested workflow, not R3 completion or physical validation.
 
 A minimal PySide6 desktop interface is implemented behind the optional
 `gui` package extra and `ehl-gui` entry point. It exposes the circular point
-and classical line CPU paths and reuses the shared application service,
-preflight, spawned worker, cancellation, and version-1 results reader. It
+and classical line paths, including CUDA-assisted line elasticity, and reuses
+the shared application service, preflight, spawned worker, cancellation, and
+versioned results reader. It
 loads supported JSON cases, edits validated SI fields, chooses a new run
 directory, shows structured progress/errors and numerical/provenance status,
 and plots saved pressure/film arrays with physical axes, display units,

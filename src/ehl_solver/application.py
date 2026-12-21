@@ -16,6 +16,7 @@ import numpy as np
 import scipy
 from scipy.fft import next_fast_len
 
+from ehl_solver.application_backend import BackendAssessment, assess_backend
 from ehl_solver.elasticity import fft_workspace_estimate
 from ehl_solver.heartbeat import SolverHeartbeat
 from ehl_solver.line_application_case import LineApplicationCase
@@ -47,8 +48,11 @@ class ApplicationRunRequest:
     maximum_iterations: int = 30
     plots: bool = True
     workspace_limit_bytes: int = 2**30
+    backend: Literal["auto", "cpu", "cuda"] = "cpu"
 
     def __post_init__(self):
+        if self.backend not in {"auto", "cpu", "cuda"}:
+            raise ValueError("backend must be 'auto', 'cpu', or 'cuda'")
         object.__setattr__(self, "output_directory", Path(self.output_directory))
         if self.seed_directory is not None:
             object.__setattr__(self, "seed_directory", Path(self.seed_directory))
@@ -69,6 +73,7 @@ class CasePreflight:
     fft_workspace_bytes: int
     workspace_limit_bytes: int
     checks: tuple[PreflightCheck, ...]
+    backend: BackendAssessment | None = None
 
 
 @dataclass(frozen=True)
@@ -84,6 +89,7 @@ class ApplicationProgress:
     relative_force_error: float | None = None
     elapsed_seconds: float | None = None
     diagnostic: Mapping[str, object] | None = None
+    backend: BackendAssessment | None = None
 
 
 @dataclass(frozen=True)
@@ -165,8 +171,10 @@ def preflight_run(request: ApplicationRunRequest) -> CasePreflight:
         iteration_valid = (
             type(request.maximum_iterations) is int and 1 <= request.maximum_iterations <= 100
         )
+        backend = assess_backend(request.backend, is_line=True, fft_bytes=fft_bytes)
         checks = (
             PreflightCheck("case_validation", "pass", "Line-contact SI inputs validated."),
+            PreflightCheck("backend", backend.status, backend.detail),
             PreflightCheck(
                 "iteration_budget", "pass" if iteration_valid else "blocker",
                 "Line coupling iteration budget must be an integer within 1..100.",
@@ -192,6 +200,7 @@ def preflight_run(request: ApplicationRunRequest) -> CasePreflight:
             fft_workspace_bytes=fft_bytes,
             workspace_limit_bytes=request.workspace_limit_bytes,
             checks=checks,
+            backend=backend,
         )
     if not isinstance(request.case, PointContactCase):
         raise TypeError("request.case must be a validated point- or line-contact case")
@@ -199,10 +208,12 @@ def preflight_run(request: ApplicationRunRequest) -> CasePreflight:
     case = request.case
     nodes = case.ny * case.nx
     _, fft_bytes = fft_workspace_estimate((case.ny, case.nx))
+    backend = assess_backend(request.backend, is_line=False, fft_bytes=fft_bytes)
     checks = [
         PreflightCheck(
             "case_validation", "pass", "PointContactCase validated its SI inputs and grid."
         ),
+        PreflightCheck("backend", backend.status, backend.detail),
         PreflightCheck(
             "physical_node_budget",
             "warning" if case.maximum_physical_nodes > DEFAULT_MAXIMUM_PHYSICAL_NODES else "pass",
@@ -285,6 +296,7 @@ def preflight_run(request: ApplicationRunRequest) -> CasePreflight:
         fft_workspace_bytes=fft_bytes,
         workspace_limit_bytes=request.workspace_limit_bytes,
         checks=checks_tuple,
+        backend=backend,
     )
 
 
@@ -334,12 +346,15 @@ def run_application(
                 status="ready",
                 iteration=None,
                 maximum_iterations=request.maximum_iterations,
+                backend=preflight.backend,
             ),
         )
         if isinstance(request.case, LineApplicationCase):
             from ehl_solver.line_application import run_line_case
 
-            report = run_line_case(request, progress_callback, cancellation_requested)
+            report = run_line_case(
+                request, preflight.backend, progress_callback, cancellation_requested
+            )
         else:
             report = run_case(
                 request.case,
@@ -350,6 +365,7 @@ def run_application(
                 workspace_limit_bytes=request.workspace_limit_bytes,
                 progress_callback=progress_callback,
                 cancellation_requested=cancellation_requested,
+                backend_provenance=asdict(preflight.backend),
             )
     except _ProgressCallbackFailure as exc:
         raise ApplicationError(
@@ -627,6 +643,7 @@ def run_case(
     workspace_limit_bytes=2**30,
     progress_callback=None,
     cancellation_requested=None,
+    backend_provenance=None,
 ):
     if type(maximum_iterations) is not int or not 0 <= maximum_iterations <= 100:
         raise ValueError("Correction budget must be in 0..100")
@@ -690,6 +707,9 @@ def run_case(
             scipy=scipy.__version__,
             platform=platform.platform(),
             git_revision=revision,
+            backend=backend_provenance or {
+                "requested": "cpu", "selected": "cpu", "resources": {}
+            },
         ),
         maximum_corrections=maximum_iterations,
         maximum_krylov_cycles=10,

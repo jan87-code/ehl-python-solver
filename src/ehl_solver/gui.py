@@ -1,4 +1,4 @@
-"""Optional Qt desktop frontend for the CPU contact workflows."""
+"""Optional Qt desktop frontend for the shared contact workflows."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import sys
 from collections import deque
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Literal, Mapping
 
 import numpy as np
 
@@ -157,7 +157,8 @@ class GuiWorkflow:
         self.worker = None
 
     def start_case(
-        self, case: PointContactCase | LineApplicationCase, output_directory: str | Path
+        self, case: PointContactCase | LineApplicationCase, output_directory: str | Path,
+        *, backend: Literal["auto", "cpu", "cuda"] = "cpu",
     ):
         if self.worker is not None and self.worker.is_alive:
             raise RuntimeError("an application worker is already running")
@@ -166,6 +167,7 @@ class GuiWorkflow:
             output_directory=Path(output_directory).expanduser().resolve(),
             plots=False,
             maximum_iterations=100 if isinstance(case, LineApplicationCase) else 30,
+            backend=backend,
         )
         preflight = preflight_run(request)
         if not preflight.ready:
@@ -193,6 +195,12 @@ class GuiWorkflow:
 def describe_worker_event(event: ApplicationWorkerEvent) -> str:
     if event.kind == "progress" and event.progress is not None:
         progress = event.progress
+        if progress.phase == "preflight" and progress.backend is not None:
+            data = progress.backend
+            return (
+                f"Backend: {data.requested} -> {data.selected}. "
+                f"{data.detail}"
+            )
         if progress.phase == "solver_iteration":
             details = [f"Newton {progress.iteration}/{progress.maximum_iterations}"]
             if progress.force_n is not None:
@@ -339,6 +347,13 @@ def describe_saved_result(result: SavedResult) -> str:
         f"Artifact integrity: {result.integrity_status}",
         "Physical validation: not established",
     ]
+    runtime = result.report.get("runtime")
+    backend = runtime.get("backend") if isinstance(runtime, Mapping) else None
+    if isinstance(backend, Mapping):
+        lines.append(
+            f"Backend: {backend.get('requested', 'unavailable')} -> "
+            f"{backend.get('selected', 'unavailable')}"
+        )
     if result.manifest is not None and result.manifest.get("field_archive_error"):
         lines.append(f"Field archive unavailable: {result.manifest['field_archive_error']}")
     return "\n".join(lines)
@@ -451,7 +466,7 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             self._solver_events = deque(maxlen=20000)
             self._solver_event_status = "unavailable"
             self._diagnostics_dirty = False
-            self.setWindowTitle("EHL Solver - CPU Contacts")
+            self.setWindowTitle("EHL Solver - Contact Workflows")
             self.resize(1100, 800)
             self._build_ui()
             self._diagnostics_timer = QtCore.QTimer(self)
@@ -473,6 +488,12 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             self.contact_combo.addItem("Classical line contact", "classical_line_contact")
             type_row.addWidget(QtWidgets.QLabel("Contact type"))
             type_row.addWidget(self.contact_combo)
+            self.backend_combo = QtWidgets.QComboBox()
+            self.backend_combo.addItem("CPU", "cpu")
+            self.backend_combo.addItem("Auto", "auto")
+            self.backend_combo.addItem("CUDA", "cuda")
+            type_row.addWidget(QtWidgets.QLabel("Backend"))
+            type_row.addWidget(self.backend_combo)
             root_layout.addLayout(type_row)
             case_group = QtWidgets.QGroupBox("Circular point-contact case (SI units)")
             self.point_group = case_group
@@ -548,7 +569,7 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             buttons.addWidget(self.open_result_button)
             root_layout.addLayout(buttons)
 
-            self.status_label = QtWidgets.QLabel("Ready. Select a CPU contact type.")
+            self.status_label = QtWidgets.QLabel("Ready. Select a contact type and backend.")
             root_layout.addWidget(self.status_label)
             self.progress_bar = QtWidgets.QProgressBar()
             self.progress_bar.setRange(0, 100)
@@ -801,7 +822,9 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
                 output = self.output_edit.text().strip()
                 if not output:
                     raise ValueError("Choose a new run output directory.")
-                preflight = self.workflow.start_case(case, output)
+                preflight = self.workflow.start_case(
+                    case, output, backend=self.backend_combo.currentData()
+                )
             except Exception as exc:
                 self._show_error(f"Unable to start run: {exc}")
                 return
@@ -823,7 +846,7 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             self.run_button.setEnabled(False)
             self.cancel_button.setEnabled(True)
             self.progress_bar.setValue(0)
-            self.status_label.setText("CPU worker started.")
+            self.status_label.setText(f"{preflight.backend.selected.upper()} worker started.")
             self._poller = WorkerPoller(worker, self)
             self._poller.event_received.connect(self._handle_worker_event)
             self._poller.finished.connect(self._poller_finished)

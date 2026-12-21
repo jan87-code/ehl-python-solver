@@ -62,6 +62,101 @@ def test_line_preflight_rejects_point_seeds_and_too_small_workspace(tmp_path):
     }
 
 
+def test_backend_preflight_fallback_explicit_failure_and_unsupported_point(tmp_path, monkeypatch):
+    from ehl_solver import application_backend
+    from ehl_solver.gui import _default_line_case
+
+    def unavailable():
+        raise RuntimeError("no compatible CUDA device")
+
+    monkeypatch.setattr(application_backend, "_cuda_resources", unavailable)
+    line = _default_line_case()
+    automatic = preflight_run(ApplicationRunRequest(line, tmp_path / "auto", backend="auto"))
+    assert automatic.ready
+    assert automatic.backend.selected == "cpu"
+    assert automatic.backend.status == "warning"
+    assert "no compatible CUDA device" in automatic.backend.detail
+    explicit = preflight_run(ApplicationRunRequest(line, tmp_path / "cuda", backend="cuda"))
+    assert not explicit.ready
+    assert explicit.backend.status == "blocker"
+    assert explicit.backend.selected == "unavailable"
+    assert not preflight_run(
+        ApplicationRunRequest(small_case(), tmp_path / "point", backend="cuda")
+    ).ready
+    point_auto = preflight_run(
+        ApplicationRunRequest(small_case(), tmp_path / "point-auto", backend="auto")
+    )
+    assert point_auto.ready and point_auto.backend.selected == "cpu"
+    with pytest.raises(ValueError, match="backend"):
+        ApplicationRunRequest(line, tmp_path / "invalid", backend="rocm")
+
+
+def test_backend_preflight_rejects_insufficient_gpu_memory(tmp_path, monkeypatch):
+    from ehl_solver import application_backend
+    from ehl_solver.gui import _default_line_case
+
+    monkeypatch.setattr(
+        application_backend, "_cuda_resources", lambda: {"gpu_memory_free_bytes": 1}
+    )
+    request = ApplicationRunRequest(_default_line_case(), tmp_path / "cuda", backend="cuda")
+    preflight = preflight_run(request)
+    assert not preflight.ready
+    assert "exceeds half" in preflight.backend.detail
+    fallback = preflight_run(
+        ApplicationRunRequest(_default_line_case(), tmp_path / "auto", backend="auto")
+    )
+    assert fallback.ready and fallback.backend.selected == "cpu"
+    assert fallback.backend.resources["gpu_memory_free_bytes"] == 1
+    with pytest.raises(ApplicationError, match="CUDA preflight"):
+        run_application(request)
+
+
+@pytest.mark.parametrize(
+    "cuda_version, hip_version", [(None, None), (None, "6.0"), ("12.8", "6.0")]
+)
+def test_backend_preflight_rejects_non_nvidia_torch(
+    tmp_path, monkeypatch, cuda_version, hip_version
+):
+    import sys
+    from types import SimpleNamespace
+
+    from ehl_solver.gui import _default_line_case
+
+    monkeypatch.setitem(
+        sys.modules, "torch",
+        SimpleNamespace(version=SimpleNamespace(cuda=cuda_version, hip=hip_version)),
+    )
+    preflight = preflight_run(
+        ApplicationRunRequest(_default_line_case(), tmp_path / "cuda", backend="cuda")
+    )
+    assert not preflight.ready
+    assert "NVIDIA CUDA build" in preflight.backend.detail
+
+
+def test_gpu_allocation_failure_is_not_a_numerical_rejection(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    from ehl_solver import line_application
+    from ehl_solver.gui import _default_line_case
+    from ehl_solver.line_ehl import LineEHLConvergenceError, LineEHLLoadConvergenceError
+
+    def fail_solve(*args, **kwargs):
+        try:
+            try:
+                raise torch.cuda.OutOfMemoryError("synthetic CUDA allocation failure")
+            except torch.cuda.OutOfMemoryError as exc:
+                raise LineEHLConvergenceError("coupling failure", [], None) from exc
+        except LineEHLConvergenceError as exc:
+            raise LineEHLLoadConvergenceError("load failure", [], None) from exc
+
+    monkeypatch.setattr(line_application, "solve_line_ehl_at_load", fail_solve)
+    with pytest.raises(ApplicationError, match="CUDA allocation failed") as error:
+        run_application(
+            ApplicationRunRequest(_default_line_case(), tmp_path / "oom", maximum_iterations=100)
+        )
+    assert error.value.code == "execution_failed"
+    assert json.loads((tmp_path / "oom" / "summary.json").read_text())["status"] == "running"
+
+
 def test_preflight_warns_for_explicit_higher_node_budget(tmp_path):
     case = replace(small_case(), ny=151, nx=151, maximum_physical_nodes=30000)
     preflight = preflight_run(ApplicationRunRequest(case, tmp_path / "run"))
@@ -276,6 +371,7 @@ def test_shared_workflow_runs_existing_50n_case_and_reports_acceptance(tmp_path)
     assert "field_derived" in saved.engineering_metrics
     assert events[0].phase == "preflight"
     assert events[0].status == "ready"
+    assert events[0].backend.selected == "cpu"
     assert events[0].iteration is None
     assert any(event.phase == "solver_iteration" for event in events)
     states = [event for event in events if event.phase == "solver_iteration"]

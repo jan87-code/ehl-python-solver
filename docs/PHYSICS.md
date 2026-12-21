@@ -1319,8 +1319,10 @@ backend applies the existing GPU-capable plane-strain FFT operator; the
 vectors cross the device boundary during coupling. Thus CUDA parity is
 required, but GPU speedup is not assumed for this one-dimensional workload.
 
-The shared CPU application maps its typed `classical_line_contact` case to
-this existing NumPy solver. It uses the Hertz line half-width for `L`, Hertz
+The shared application maps its typed `classical_line_contact` case to
+this existing solver, selecting the NumPy reference or CUDA elasticity
+backend without changing the Reynolds/JFO equations. It uses the Hertz line
+half-width for `L`, Hertz
 peak pressure for `p_ref`, and the explicitly entered film scale, logarithmic
 datum and h0 bracket. The isothermal fluid uses the entered Roelands index
 and the existing default Roelands and Dowson-Higginson reference constants.

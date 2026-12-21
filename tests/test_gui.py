@@ -126,6 +126,23 @@ def test_case_form_uses_existing_validation():
         build_point_case({"nx": "32"}, _small_case())
 
 
+def test_gui_displays_worker_backend_fallback():
+    from ehl_solver.application_backend import BackendAssessment
+
+    event = ApplicationWorkerEvent(
+        "progress",
+        progress=ApplicationProgress(
+            phase="preflight", status="ready", iteration=None, maximum_iterations=100,
+            backend=BackendAssessment(
+                "auto", "cpu", "warning", "CUDA unavailable; Auto will use CPU.", {}
+            ),
+        ),
+    )
+    message = describe_worker_event(event)
+    assert "auto -> cpu" in message
+    assert "CUDA unavailable" in message
+
+
 def test_diagnostic_samples_validate_order_and_do_not_invent_missing_values():
     audit = {
         "relative_local_balance": 1e-8,
@@ -812,6 +829,52 @@ def test_gui_runs_and_reopens_a_qualified_small_line_case(tmp_path, monkeypatch)
         assert "Physical validation: not established" in window.result_status.toPlainText()
         window._refresh_diagnostics()
         assert "Line Picard" in window.gmres_axes.texts[0].get_text()
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_gui_cuda_line_worker_matches_independently_audited_cpu(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    if not torch.cuda.is_available() or torch.version.cuda is None:
+        pytest.skip("NVIDIA CUDA is unavailable")
+    from ehl_solver.application import run_application
+
+    app, qt = _qt_app(monkeypatch)
+    window = create_main_window(qt=qt)
+    output = tmp_path / "line-cuda"
+    window.contact_combo.setCurrentIndex(1)
+    window.backend_combo.setCurrentIndex(window.backend_combo.findData("cuda"))
+    window.output_edit.setText(str(output))
+    try:
+        window._start_run()
+        _wait_for_window_worker(window, app, timeout=180.0)
+        gpu = window.workflow.open_results(output)
+        assert gpu.classification == "accepted_root", window.status_label.text()
+        assert gpu.report["independent_audit"]["numerically_accepted"]
+        backend = gpu.report["runtime"]["backend"]
+        assert backend["requested"] == backend["selected"] == "cuda"
+        assert backend["resources"]["gpu_model"]
+        assert backend["resources"]["cuda_runtime"]
+        assert backend["resources"]["pytorch_version"]
+        assert backend["resources"]["gpu_memory_free_bytes"] > 0
+        assert any(r["stage"] == "line_coupling_iteration" for r in gpu.diagnostic_history)
+        assert gpu.diagnostic_history_status == "complete"
+        assert window._pressure_axes is not None
+        assert "Backend: cuda -> cuda" in window.result_status.toPlainText()
+        cpu_output = tmp_path / "line-cpu"
+        cpu = run_application(
+            ApplicationRunRequest(
+                window._line_case, cpu_output, maximum_iterations=100, backend="cpu"
+            )
+        )
+        assert cpu.accepted and cpu.independent_audit["numerically_accepted"]
+        reference = window.workflow.open_results(cpu_output)
+        np.testing.assert_allclose(gpu.pressure_pa, reference.pressure_pa, rtol=2e-9, atol=1e-8)
+        np.testing.assert_allclose(gpu.film_m, reference.film_m, rtol=2e-9, atol=1e-18)
+        assert gpu.report["independent_audit"]["line_load_n_m"] == pytest.approx(
+            reference.report["independent_audit"]["line_load_n_m"], rel=2e-9
+        )
     finally:
         window.close()
         app.processEvents()

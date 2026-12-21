@@ -74,9 +74,10 @@ ehl-gui
 Replace the wheel path with the actual locally built or obtained artifact.
 This does not assume the preview has been published to a package index.
 
-It currently supports only circular point-contact CPU cases, the shared
+It supports circular point and classical line cases, the shared
 preflight and isolated worker workflow, cancellation/interruption reporting,
-and opening version-1 point-contact result bundles. Saved-result plots show
+and opening version-1 point and version-2 line result bundles. Line elasticity
+may use the optional CUDA backend described below. Saved-result plots show
 pressure in GPa, film thickness in nm, and axes in mm; the Matplotlib toolbar
 supports pan/zoom and the pointer readout reports coordinates and nearest
 field values. The GUI extra is `PySide6-Essentials>=6.8`; it does not install
@@ -116,11 +117,31 @@ to install the matching wheel. The project extra is available as
 hardware-specific CUDA/ROCm runtime; when the selector requires a special
 index or wheel command, follow that command instead.
 
-The documented optional NVIDIA environment is Windows 11, CPython 3.12.9,
-PyTorch 2.11.0+cu128, CUDA runtime 12.8, driver 596.71 and an RTX A2000
-Laptop GPU. Only the listed operators/solver paths have evidence there; this
-is not qualification of a fully GPU-resident JFO solver. See the GPU section
-in [README.md](../README.md) for backend scope and parity notes.
+One clean non-editable wheel installation was tested outside the checkout on
+Windows 11 x64, CPython 3.12.9, PyTorch 2.11.0+cu128, CUDA runtime 12.8,
+NVIDIA driver 597.34 and an RTX A2000 Laptop GPU (4 GiB). The installed
+PySide6 6.12.1 GUI, spawned worker and independent CPU audit accepted the
+65-node, 1,000 N/m line example. A matching source-checkout test compared its
+pressure, film and line load to CPU at the existing `2e-9` relative parity
+criterion. The wheel tested was built from the development worktree; it is
+not a published release or qualification of other platforms or cases.
+
+For that exact environment the CUDA wheel was installed before the local
+project wheel, for example (replace the local wheel path):
+
+```powershell
+python -m pip install "torch==2.11.0+cu128" --index-url https://download.pytorch.org/whl/cu128
+python -m pip install ".\dist\ehl_solver-0.1.0-py3-none-any.whl[gui]"
+```
+
+In the GUI select **Classical line contact** and **CUDA**. CUDA performs the
+line elasticity FFT only; Reynolds/JFO, load control and audits remain on CPU
+and vectors cross the device boundary in the coupling loop. The FFT estimate
+and free-memory guard do not guarantee sufficient total GPU memory. Explicit
+CUDA failure is not silently retried on CPU. The application's point-contact
+solver does not have a CUDA adapter; a separate hybrid CUDA/CPU SuperLU JFO
+research path exists but is not exposed as that solver. There is no claim of
+a fully GPU-resident JFO solver, physical validation or speedup.
 
 ## Verified clean-wheel smoke
 

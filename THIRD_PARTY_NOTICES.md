@@ -1,81 +1,61 @@
-# Third-party notices and redistribution review
+# Third-party dependency notices
 
-**Draft inventory; not a complete redistribution notice package.** This
-file does not grant rights, select a project license, or establish that any
-asset may be published. Before distribution, the responsible distributor must
-identify the exact artifacts and include the actual license texts, copyright
-notices, disclaimers, source offers and other materials required by their
-licenses. Links or summaries alone do not necessarily satisfy those duties.
-See [the versioned inventory](docs/DEPENDENCY_LICENSE_INVENTORY.md).
+## Project license
 
-## Installed dependencies
+The EHL Solver project code in this distribution is licensed under the
+[BSD 3-Clause License](LICENSE), copyright (c) 2026 Jan Hendrik Kehl. That
+license applies to project-authored material only. It does not relicense
+dependencies, research publications, or files excluded from this distribution.
 
-The CPU runtime depends on NumPy, SciPy, Matplotlib and Plotly. Their installed
-distributions include independently licensed components, native libraries,
-fonts and/or notices. The optional GUI uses Qt for Python
-(`PySide6-Essentials` and `shiboken6`); optional GPU execution uses PyTorch.
-The project wheel inspected for the earlier preview assessment does not
-embed those dependency distributions: package installers obtain them
-separately. A bundled installer or mirrored dependency wheel would be a
-different distribution and requires a separate component-level review.
+## Dependencies resolved separately
 
-The audited versions, license metadata, local notice locations and unresolved
-questions are listed in [the inventory](docs/DEPENDENCY_LICENSE_INVENTORY.md).
-In particular:
+This wheel and source distribution do **not** vendor dependency wheels,
+third-party source trees, Qt binaries, PyTorch/CUDA binaries, or the
+development/test tools. Package installers resolve dependencies described in
+`pyproject.toml` from their package sources. Their notices and license terms
+remain with their respective distributions; this file is not a substitute
+for those files.
 
-* Preserve applicable MIT and BSD copyright, permission/conditions and
-  disclaimer notices; BSD-3-Clause also restricts endorsement.
-* For Apache-2.0 components, review license, change-notice and any applicable
-  `NOTICE` requirements. Check each component, not just its parent package.
-* NumPy, SciPy, Matplotlib, fontTools, Qt and PyTorch include or may package
-  components with their own terms. Retain the actual distributed packages'
-  license and notice files rather than treating a top-level SPDX identifier
-  as exhaustive.
-* Qt for Python's installed package metadata declares
-  `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`. The relevant components,
-  licensing route, complete corresponding source, notices, modifications,
-  replaceability/relinking and any installation-information obligations must
-  be checked for the actual distribution. Some Qt components are GPL-only or
-  separately licensed. See [Qt's LGPL obligations](https://www.qt.io/development/open-source-lgpl-obligations)
-  and [Qt for Python's third-party licenses](https://doc.qt.io/qtforpython-6/licenses.html).
-* The locally installed CUDA PyTorch build reports `BSD-3-Clause` for its
-  top-level project, but its `LICENSE` and `NOTICE` contain additional
-  material. Identify the exact PyTorch, CUDA, NVIDIA and native components
-  being redistributed and their separate permissions and notices.
+| Dependency | Use in this project | License identification and upstream license information |
+| --- | --- | --- |
+| NumPy | Required CPU runtime | The audited Windows distributions declare `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0`; the selected distribution's own license files cover components. [NumPy licensing](https://numpy.org/doc/stable/license.html) |
+| SciPy | Required CPU runtime | BSD-3-Clause core metadata/classification; the distribution's `LICENSE.txt` covers bundled components. [SciPy license](https://github.com/scipy/scipy/blob/main/LICENSE.txt) |
+| Matplotlib | Required plotting runtime | Matplotlib License Agreement, based on the PSF license; fonts and bundled components carry separate terms. Retain the actual distribution notices. [Matplotlib license](https://matplotlib.org/stable/project/license.html) |
+| Plotly | Required interactive plotting runtime | MIT. [Plotly license](https://github.com/plotly/plotly.py/blob/master/LICENSE.txt) |
+| PySide6-Essentials / shiboken6 | Optional Windows GUI runtime, installed separately via the `gui` extra | The audited distribution metadata states `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`; Qt and Qt for Python contain separately licensed components. Review the exact installed packages and applicable obligations. [Qt LGPL guidance](https://www.qt.io/development/open-source-lgpl-obligations); [Qt for Python licenses](https://doc.qt.io/qtforpython-6/licenses.html) |
+| PyTorch | Optional, unsupported GPU experiment via the `gpu` extra; not part of the CPU preview | Top-level distribution metadata in the audited CUDA build reports BSD-3-Clause, with additional `LICENSE` and `NOTICE` content and possible CUDA/NVIDIA terms. This project distribution does not bundle it. [PyTorch license](https://github.com/pytorch/pytorch/blob/main/LICENSE) |
 
-## Published research and derived data
+The `dev` extra names pytest and Ruff (both MIT-licensed in the audited
+versions) for project development and tests. They and their own dependencies
+are also installed separately and are not part of the supported runtime.
 
-The tracked checkout contains published-reference descriptions, parameters
-and derived data; a citation does not itself grant redistribution rights.
-Notable items requiring review include:
+These are identification and source pointers, not a complete SPDX bill of
+materials for all platforms or future resolver outcomes. The dependency
+requirements are minimum-version ranges, not a lockfile; package versions and
+transitive/native component sets can differ by platform. Where a user or
+downstream distributor separately redistributes one of these dependencies,
+they must retain that exact distribution's license texts, copyright notices,
+conditions, disclaimers, `NOTICE` material, and any other required
+corresponding-source or replacement information. BSD-3-Clause's
+non-endorsement condition applies to its own covered material.
 
-* [`cases/ciulli_2008_figure13_s0_profiles.csv`](cases/ciulli_2008_figure13_s0_profiles.csv):
-  locally digitized and rounded profiles derived from Figure 13 of E. Ciulli,
-  T. Draexl and K. Stadler, *Advances in Tribology* (2008), article 325187,
-  [doi:10.1155/2008/325187](https://doi.org/10.1155/2008/325187).
-  Crossref records [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
-  for the version of record; verify its applicability to the specific figure,
-  any third-party material, attribution and change description before release.
-  The local file contains digitized values, not the authors' original dataset.
-* [`examples/run_line_ehl_physical_diagnostics.py`](examples/run_line_ehl_physical_diagnostics.py):
-  digitized Figure 5 profiles and Figure 6/Table 1 reference values from
-  Venner, ten Napel and Bosma (1990), *Advanced Multilevel Solution of the
-  EHL Line Contact Problem*, [doi:10.1115/1.2920277](https://doi.org/10.1115/1.2920277).
-  Applicable redistribution terms and any necessary permission remain
-  unverified. Derived comparisons and documentation also reference them.
-* [`cases/experimental_validation_candidates.json`](cases/experimental_validation_candidates.json)
-  records experimental conditions and observations from Cameron and Gohar
-  (1966), Gohar (1971), and Ciulli et al. (2008). Other cases and documents
-  contain literature-derived inputs, correlations and reference values,
-  including MacLaren and NASA reports. Their factual content, any expressive
-  selections, source terms and required attributions need individual review.
-* The tracked result image and metadata, and the three packaged numerical
-  fixtures, appear to be project-generated outputs; generation provenance is
-  not proof of ownership or permission for inputs, fonts or other elements.
-  Review their lineage and rights before publication.
+## Excluded research and development material
 
-The examples, cases, full documentation and tracked result image are not
-included in the inspected wheel or sdist, but are included in the tracked
-checkout and may appear in GitHub-generated source archives. The sdist does
-include the three numerical fixtures. Do not equate absence from the wheel
-with absence from a public repository.
+The release wheel and source distribution exclude the repository's `cases/`,
+`examples/`, `docs/`, and `results/` trees. This excludes the Ciulli Figure 13
+digitization, Venner line-contact digitized arrays, paper-derived candidate
+tables/cases, plots, and associated development documentation from these
+artifacts. They remain in the private development checkout as evidence and
+are not licensed for redistribution by this notice.
+
+The source distribution retains only the three small CPU release qualification
+fixtures under `tests/fixtures/cpu_release_validation/`. They are generated
+numerical qualification artifacts, not copies of published experimental
+figures or datasets; their provenance and scope are described in the included
+fixture report. Development tests and other test files are excluded.
+
+The public-repository source tree and its Git history are not the Python
+wheel/sdist. Before making the GitHub repository or source archives public,
+review the remaining tracked research material and historical commits for
+rights, privacy, and redistribution. No history cleanup is performed as part
+of this package-candidate task.

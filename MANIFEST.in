@@ -1,2 +1,8 @@
 prune tests
 recursive-include tests/fixtures/cpu_release_validation *.json *.npz
+include LICENSE
+include THIRD_PARTY_NOTICES.md
+prune cases
+prune docs
+prune examples
+prune results

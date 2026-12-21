@@ -22,13 +22,13 @@ validation only against the evidence gates at the end of
 [VALIDATION_REPORT.md](VALIDATION_REPORT.md), not through automatic uniform
 refinement or physical-parameter tuning.
 
-### Current release blockers
+### Historical release blockers (2026-12-18)
 
 The user accepted the tested Windows evaluation GUI, including visualization
 and live diagnostics. All seven release CI jobs passed for `399f433`, not
 automatically for later commits. The limited preview remains blocked by
-unresolved ownership, project license, third-party and fixture distribution
-rights, and exact-final-candidate checks; see
+unresolved ownership/license questions, third-party and fixture distribution
+rights, and exact-final-candidate checks at that date; see
 [RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md).
 
 The CPU GUI convergence view now records correction, GMRES, line-search and
@@ -4322,6 +4322,19 @@ The source distribution now excludes development test scripts while retaining
 the three required audit fixtures. Rights and exact-final-commit CI remain
 open; see the gate and third-party inventory in
 [RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md).
+
+## v0.1.0 license and package-candidate follow-up (2026-12-21)
+
+The owner confirmed project ownership/authority, permitted public GitHub and
+commercial use, and selected BSD-3-Clause; the project license and dependency
+notice index are now included in package metadata and artifacts. The manifest
+and release-artifact verifier exclude `cases/`, `examples/`, `docs/` and
+`results/` from wheel/sdist while preserving private development files and the
+three internally generated audit fixtures. This does not sanitize the private
+repository or its history for future public distribution. Exact-candidate
+build/install/GUI checks and all seven Actions jobs remain required; see
+[RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md). No solver physics,
+tolerances, acceptance gates, or baselines are changed.
 
 ## Configurable GUI point-grid budget (2026-12-18)
 

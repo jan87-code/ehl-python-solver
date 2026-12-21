@@ -1,19 +1,44 @@
-# Draft: v0.1.0 CPU research preview
+# v0.1.0 CPU research-preview release candidate
 
-**Assessment, 2026-12-18: not ready for final release approval.** The
-user accepted the local Windows GUI, and the assessed runtime commit passed
-all seven CI jobs. Distribution rights and ownership remain unresolved.
-This is a proposed limited research preview, not the physically validated V1
-product; no release has been made.
+**Current assessment, 2026-12-21: not ready for final approval.** The project
+owner confirmed project ownership/authority, public GitHub intent and
+commercial use, and selected BSD-3-Clause. The
+[project license](../LICENSE) and candidate dependency notices are in place.
+Research-derived files are excluded from wheel/sdist while private development
+evidence is preserved. The GitHub repository and reachable history are not
+sanitized for public distribution. Exact-candidate CI is also a release gate.
+No release has been merged, tagged, published, or made public.
 
-**Licensing audit follow-up:** see
-[DEPENDENCY_LICENSE_INVENTORY.md](DEPENDENCY_LICENSE_INVENTORY.md) and the
-draft [third-party notices](../THIRD_PARTY_NOTICES.md). They inventory
-observed Windows environments and identify Qt, PyTorch/native, research-data,
-fixture and ownership questions, but are not a complete legal clearance or
-an artifact-specific notice bundle. No project license has been selected.
+The proposed supported product remains a limited CPU research preview, not
+physically validated V1. Current asset and dependency handling is detailed in
+[DEPENDENCY_LICENSE_INVENTORY.md](DEPENDENCY_LICENSE_INVENTORY.md) and
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
-## Current release-readiness report
+## Candidate release gate (2026-12-21)
+
+| Requirement | Status | Evidence and remaining action |
+| --- | --- | --- |
+| Owner authority and project terms | **Pass, owner-confirmed** | Owner confirmed private development outside employment duties, no employer-owned code/confidential information, no unresolved contributor claims, and authorization for public GitHub/commercial use. BSD-3-Clause selected; copyright holder/year are recorded in [LICENSE](../LICENSE). |
+| Research data in Python distributions | **Pending artifact verification** | `MANIFEST.in` prunes cases, examples, docs and results; the verifier requires absence from wheel/sdist and retention of license/notice files. Three project-generated numerical qualification fixtures remain in the sdist. |
+| Public GitHub source distribution | **Blocker** | Unapproved research-derived cases, digitizations, examples and generated image remain in tracked files and reachable history. Do not make the repository public or distribute Git snapshots until these are cleared or removed under an owner-approved repository/history plan. Private evidence has not been deleted or rewritten. |
+| Dependency notices and metadata | **Pending artifact verification** | Project metadata declares BSD-3-Clause and embeds the project license plus dependency notice index. External dependencies are not vendored; Qt and PyTorch/CUDA binaries are not included. Dependencies are version ranges, not a locked cross-platform SBOM. |
+| Clean wheel/sdist build and install | **Pending** | Build from the candidate commit; verify both artifacts, metadata, notices, entry points and supported 50 N CPU smoke from a clean environment outside the checkout. |
+| Windows GUI and numerical smoke | **Pending** | Install candidate wheel non-editably with `[gui]` outside the repository. Launch/close `ehl-gui`; test the inexpensive 50 N, 33x33 case, progress/cancellation/failure handling and result visualization without changing solver acceptance gates. |
+| Full tests and lint | **Pending** | Run `pytest -q` and `ruff check .`; report the known unrelated untracked `.kilo` violation separately if it remains. |
+| Exact-candidate GitHub Actions | **Pending** | All seven jobs must conclude success for the exact candidate SHA. A previously cancelled macOS job is not a pass and prior-commit runs do not qualify this candidate. |
+| Physical/product qualification | **Excluded from preview** | No claim of experimental physical validation, general operating envelope, mesh/domain accuracy, design-grade predictions, or V1 completion. |
+
+### Owner authorization record
+
+The owner stated that the EHL solver was developed privately outside
+employment duties, no employer-owned code/confidential information was
+incorporated, no other contributor has unresolved ownership rights, public
+GitHub distribution is intended, commercial use is permitted, and BSD-3-Clause
+is selected. The owner supplied `Copyright (c) 2026 Jan Hendrik Kehl` for the
+project license. This statement does not clear third-party research material
+or the repository's existing public-source history.
+
+## Historical assessment (2026-12-18)
 
 The assessed runtime and user-evaluation wheel were built from
 `399f433d0431aa141419f6a6798149b9b513d769` on `develop`. This report is
@@ -155,11 +180,12 @@ may be present in the distribution; its presence does not make it preview
 support. See [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md) and
 [VALIDATION_REPORT.md](VALIDATION_REPORT.md) for numerical and physical limits.
 
-The wheel does not supply the tracked `cases/` templates as installed package
-resources. Obtain `cases/circular_50n.json` or `cases/circular_200n.json`
-from a checkout of the exact source revision and copy it to a user-owned
-directory. The installed audit fixture is exercised from the source
-distribution in CI; it is not a general bundle of historical accepted roots.
+The wheel does not supply case templates as installed package resources. This
+candidate also excludes the cases directory from its source distribution.
+Users must provide their own SI JSON case file; the private development
+checkout's research-derived examples are not part of this release candidate.
+The installed audit fixture is exercised from the source distribution in CI;
+it is not a general bundle of historical accepted roots.
 
 ## Packaging and candidate evidence
 
@@ -193,7 +219,7 @@ unrelated untracked `.kilo` tree; Ruff excluding that tree passed. CI
 retains distribution and qualification logs for 14 days; retain final
 release evidence and hashes separately before expiry.
 
-## Preview-specific blockers
+## Historical preview-specific blockers (2026-12-18)
 
 1. **Final-commit CI:** run #16 passed all seven jobs for `399f433`. Freeze
    the intended release revision and verify all seven jobs for that exact SHA;
@@ -216,9 +242,12 @@ memory-gated roller work is not a preview prerequisite.
 
 ## Reproducible release checklist
 
-- [ ] Resolve distribution rights and review any third-party content.
-- [ ] Approve the limited scope and draft release notes below; confirm the
-      release venue and who is authorized to publish.
+- [x] Record owner authority and selected BSD-3-Clause terms; see the current
+      candidate gate above. This does not clear third-party materials.
+- [ ] Resolve tracked-file and Git-history research-material clearance before
+      making the GitHub repository public or distributing Git snapshots.
+- [ ] Approve the limited scope and release notes below; confirm the release
+      venue and who is authorized to publish.
 - [ ] Freeze the intended commit and record its full SHA, branch and clean
       tracked-tree status. Review the diff against the target `main` base;
       preserve unrelated local files.
@@ -253,8 +282,12 @@ This is an early research prototype for steady, isothermal circular
 point-contact EHL on CPU. It provides SI JSON case execution, numerical
 diagnostics, saved results and an optional Windows desktop GUI. The GUI
 supports isolated runs, bounded cancellation, live convergence diagnostics
-and read-only pressure/film visualization. Example case files are available
-in the matching source checkout, not as installed wheel resources.
+and read-only pressure/film visualization. The wheel and source distribution
+include no cases, published-reference digitizations, research examples, result
+plots or full documentation. Users must supply their own SI JSON case file.
+Project-authored code is licensed under BSD-3-Clause; see the included
+`LICENSE` and `THIRD_PARTY_NOTICES.md`. Dependencies, including optional Qt,
+are resolved and installed separately.
 
 Numerical acceptance means the implemented finite-grid checks passed; it is
 not experimental validation, mesh convergence or an accuracy guarantee.
@@ -265,7 +298,9 @@ test is headless only. GPU, finite-roller/line GUI, thermal and transient
 models, desktop installers, GUI comparison/export and automatic schema
 migration are outside this preview's support.
 
-See [INSTALLATION.md](INSTALLATION.md), [USER_GUIDE.md](USER_GUIDE.md) and
+The GitHub repository and its history are not cleared for public distribution
+by the package exclusions; see the release gate above. See
+[INSTALLATION.md](INSTALLATION.md), [USER_GUIDE.md](USER_GUIDE.md) and
 [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md) for instructions, evidence
-and limitations. These notes are a draft until the release checklist is
-completed and approved.
+and limitations. These notes remain a draft until the exact candidate CI,
+artifact review, and remaining distribution gates are completed and approved.

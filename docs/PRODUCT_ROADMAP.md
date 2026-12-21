@@ -15,6 +15,15 @@ The narrower proposed v0.1.0 CPU research preview and its separate release
 gate are described in [RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md);
 they do not replace the V1 milestones.
 
+**Preview release-candidate update (2026-12-21):** the owner selected
+BSD-3-Clause and confirmed authority for project-authored material. The
+candidate packages exclude the research case/example/docs/results trees and
+carry project license and dependency-notice files. The private repository's
+tracked content/history still requires clearance before public GitHub
+distribution. The exact candidate's packaging, GUI, smoke and CI evidence is
+tracked in the preview gate report; this update does not close V1 physical
+validation or product milestones.
+
 ## Agreed order and v1 scope
 
 1. Finish and independently validate the steady isothermal point-contact core.

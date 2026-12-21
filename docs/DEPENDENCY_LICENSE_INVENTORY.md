@@ -1,12 +1,27 @@
-# Proposed licensing and redistribution inventory
+# Release-candidate dependency and redistribution inventory
 
-**Status: incomplete rights clearance; not legal advice.** Snapshot taken
-2026-12-18 from the private `develop` checkout at `8c66d68` and two Windows
-11 x64 / CPython 3.12.9 environments: the existing local GUI evaluation
-environment (E) and the project development environment (D). Versions are
-installed distributions, not locked requirements or a promise about later
-installs. This is a package-level inventory for those snapshots, not a complete
-component-level SBOM for arbitrary platforms or future resolutions.
+**Status: package inventory updated 2026-12-21; not legal advice.** The
+development and GUI environment snapshots below were collected on Windows
+11 x64 / CPython 3.12.9 on 2026-12-18. They are exact versions for those
+environments, not locked requirements or promises about future installs.
+Release artifacts declare version ranges and do not vendor these dependencies.
+This is not a complete component-level SBOM for arbitrary platforms or future
+resolver outcomes.
+
+The project owner has confirmed on 2026-12-21 that the solver was developed
+privately outside employment duties, contains no employer-owned code or
+confidential information, and has no unresolved contributor ownership claims.
+The owner selected BSD-3-Clause and authorized public GitHub distribution and
+commercial use. The project license is [LICENSE](../LICENSE). These owner
+confirmations do not grant rights to third-party publications, data, or
+digitizations.
+
+For this candidate, `MANIFEST.in` and the release-artifact verifier exclude
+`cases/`, `examples/`, `docs/`, and `results/` from both wheel and sdist.
+The only retained test data are three project-generated numerical
+qualification fixtures. The private development checkout still has
+research-derived files and Git history; its suitability for public GitHub
+distribution remains a separate unresolved clearance item.
 
 `M` means the SPDX expression is declared in installed distribution metadata.
 `L` is a proposed SPDX identification from a legacy license field or inspected
@@ -28,7 +43,7 @@ installed `Requires-Dist` markers.
 | --- | --- | --- | --- |
 | numpy | 2.5.5 | 2.5.4 | M: `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0` |
 | scipy | 1.18.1 | 1.18.1 | L: `BSD-3-Clause` core; bundled native and other licenses in its distribution `LICENSE.txt` require separate review |
-| matplotlib | 3.11.2 | 3.11.2 | U: Matplotlib's PSF-based license agreement; its legacy classifier is not a verified exact SPDX identifier; bundled DejaVu/STIX fonts have separate notices |
+| matplotlib | 3.11.2 | 3.11.2 | U: Matplotlib License Agreement (based on the PSF license); its legacy classifier is not a verified exact SPDX identifier; bundled DejaVu/STIX fonts have separate notices |
 | plotly | 7.2.0 | 7.1.0 | M: `MIT`; inspect bundled components as distributed |
 | contourpy | 1.4.0 | 1.4.0 | M: `BSD-3-Clause` |
 | cycler | 0.12.1 | 0.12.1 | L: `BSD-3-Clause` |
@@ -44,9 +59,43 @@ installed `Requires-Dist` markers.
 | PySide6-Essentials | 6.12.1 | 6.8.3 | E M / D legacy: `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`; Qt and bundled components require separate review |
 | shiboken6 | 6.12.1 | 6.8.3 | E M / D legacy: `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`; review exact distribution |
 
-`ehl-solver` 0.1.0 itself has **no declared project license** in the inspected
-metadata. Ownership of the code, documentation and outputs is not established
-by their presence in the checkout.
+`ehl-solver` 0.1.0 declares `BSD-3-Clause`; the wheel and sdist are required
+to include the project `LICENSE` and `THIRD_PARTY_NOTICES.md`. The project
+license covers project-authored material only, not the independently licensed
+dependencies listed above.
+
+### Clean candidate GUI installation (Windows 11 x64 / CPython 3.12.9)
+
+The candidate wheel was installed non-editably with `[gui]` into a fresh
+environment outside the checkout on 2026-12-21. The exact resolved runtime
+and GUI versions were:
+
+| Distribution | Version | License evidence |
+| --- | --- | --- |
+| ehl-solver | 0.1.0 | `BSD-3-Clause` |
+| numpy | 2.5.5 | `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0` |
+| scipy | 1.18.1 | Legacy metadata/classifier; BSD license with bundled component notices |
+| matplotlib | 3.11.2 | Matplotlib License Agreement; bundled font notices |
+| plotly | 7.2.0 | `MIT` |
+| contourpy | 1.4.0 | `BSD-3-Clause` |
+| cycler | 0.12.1 | Legacy metadata; BSD license |
+| fonttools | 4.69.1 | Legacy metadata: MIT; includes `LICENSE.external` |
+| kiwisolver | 1.5.1 | Legacy metadata; Modified BSD |
+| narwhals | 2.31.0 | `MIT` |
+| packaging | 26.4 | `Apache-2.0 OR BSD-2-Clause` |
+| pillow | 13.0.0 | `MIT-CMU` |
+| pyparsing | 3.3.4 | `MIT` |
+| python-dateutil | 4.0.0 | `BSD-3-Clause` |
+| tzdata | 2026.6 | Legacy metadata: `Apache-2.0` |
+| PySide6-Essentials | 6.12.1 | `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only` |
+| shiboken6 | 6.12.1 | `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only` |
+
+The clean environment also installed pytest 9.2.0 and Windows test
+dependencies colorama 0.4.6, iniconfig 2.3.1, pluggy 1.7.0 and Pygments
+2.21.0. The isolated package build used setuptools 84.2.1 and wheel 0.48.0.
+Those are observed candidate-build/test versions, not runtime requirements.
+`pip check` passed. The optional PyTorch GPU extra was not installed or
+qualified in this CPU candidate.
 
 ## Optional GPU closure: development snapshot only
 
@@ -102,7 +151,7 @@ project dependencies and are not included in the inspected project wheel.
 | pyinstaller-hooks-contrib | 2026.9 | locally installed; U: mixed Apache/GPL terms by file, inspect exact hooks and exceptions |
 | PyYAML | 6.0.5 | locally installed, not selected by the base torch requirements; L: `MIT` |
 
-The build declarations are `setuptools>=69` and `wheel`; the build frontend,
+The build declarations are `setuptools>=77` and `wheel`; the build frontend,
 installer, their transitive/vendored dependencies, GitHub Actions and
 runner-provided OS packages are not pinned. The workflow uses
 `actions/checkout@v4`, `actions/setup-python@v5`,
@@ -113,18 +162,27 @@ if redistributed. Build dependencies were separately observed at
 invented from D's environment. [wheel metadata](https://pypi.org/pypi/wheel/0.48.0/json);
 [setuptools metadata](https://pypi.org/pypi/setuptools/84.2.1/json).
 
-## Notices and distribution mode
+## Candidate artifact contents and notices
 
-For each exact distributed artifact, retain applicable copyright, license,
-conditions, disclaimers and component notices. Apache-2.0 may require change
-notices and propagation of applicable `NOTICE` material; BSD-3-Clause
-includes a non-endorsement condition. Matplotlib's agreement and its
-font licenses must not be reduced to the package classifier. Consult the
-actual installed distributions' `.dist-info` license/notice files, including
-NumPy's `licenses/`, SciPy's `LICENSE.txt`, Matplotlib's `LICENSE` and font
-licenses, fontTools' `LICENSE.external`, and torch's `LICENSE` and `NOTICE`.
-Those files are not reproduced here and this inventory is **not** a substitute
-for their required distribution.
+The project wheel and sdist contain project Python source, the project
+BSD-3-Clause license, and the dependency-notice index. They do not vendor
+NumPy, SciPy, Matplotlib, Plotly, PySide6, PyTorch, native runtimes, or their
+transitive dependencies. The release manifest excludes the research-data,
+examples, results and full documentation directories. The sdist additionally
+retains the three project-generated CPU qualification fixtures; it excludes
+all other test files. The release artifact verifier checks these contents.
+
+If a distributor later bundles any dependency, they must inventory that exact
+artifact and carry its actual required copyright, license, condition,
+disclaimer and notice texts. Apache-2.0 may require change notices and
+applicable `NOTICE` material; BSD-3-Clause includes non-endorsement. Matplotlib
+and bundled fonts, NumPy/SciPy native components, and `fontTools` external
+licenses must not be reduced to the root package identifier. Example local
+distribution files from the inspected environments include NumPy's
+`licenses/`, SciPy's `LICENSE.txt`, Matplotlib's `LICENSE`/font licenses,
+fontTools' `LICENSE.external`, and torch's `LICENSE` and `NOTICE`. They are
+not copied into these project artifacts because those distributions are not
+bundled.
 
 For Qt, the audited 6.12.1 installed metadata declared the LGPL/GPL
 alternatives, while the `.dist-info` license-file inventory exposed a
@@ -142,86 +200,60 @@ bundling its wheel; do not assume either arrangement is automatically compliant.
 
 ## Source and research assets
 
-* Project solver, GUI, tests, documentation and generated figures are
-  **apparently project-authored**, not verified solely owned. Review
-  employment, contributor, AI-assisted and prior MATLAB-source rights and
-  grants before any public release. The prior MATLAB project is described in
-  [MATLAB_LESSONS.md](MATLAB_LESSONS.md); no grant is inferred.
-* [Ciulli Figure 13 digitization](../cases/ciulli_2008_figure13_s0_profiles.csv)
-  is locally derived from [Ciulli et al. (2008)](https://doi.org/10.1155/2008/325187).
-  [Crossref's publisher metadata](https://api.crossref.org/works/10.1155/2008/325187)
-  records CC BY 3.0 for the version of record. Verify whether the specific
-  figure has separate rights, document modifications and attribution, and
-  preserve applicable terms. The CSV and derived figures are in the checkout,
-  not the inspected Python distributions.
-* [The line-contact diagnostic example](../examples/run_line_ehl_physical_diagnostics.py)
-  embeds digitized Venner, ten Napel and Bosma Figure 5/6 data and Table 1
-  values. [ASME's article record](https://doi.org/10.1115/1.2920277) identifies
-  the source; the applicable reproduction/adaptation rights are unresolved.
-  Derived analyses also cite or use these values.
-* [Experimental records](../cases/experimental_validation_candidates.json)
-  contain paper-derived [Cameron and Gohar (1966)](https://doi.org/10.1098/rspa.1966.0112),
-  Gohar (1971), and Ciulli observations and conditions. The tracked
-  `cases/maclaren_*` and `cases/nasa_d8317_*` files and associated docs/tests
-  contain input selections or table references from
-  [MacLaren and Kadiric (2024)](https://doi.org/10.1007/s11249-024-01894-w)
-  and [Hamrock and Dowson, NASA TN D-8317](https://ntrs.nasa.gov/citations/19770004457).
-  Citation or NASA provenance is not automatically permission; review
-  protected expression, selection and any applicable data rights or terms
-  individually.
-* The tracked result PNG/metadata and
-  [`tests/fixtures/cpu_release_validation/`](../tests/fixtures/cpu_release_validation/)
-  appear to be generated numerical outputs. The fixture report identifies
-  execution commit `d1735e5` and a seed lineage; this establishes recorded
-  provenance, not ownership or permission for all inputs and materials.
-  The PNG and examples/cases are outside the inspected wheel/sdist, but the
-  three fixtures are in the sdist and all tracked files may appear in a
-  GitHub-generated source archive.
-* Bibliographic references and formulas in
-  [film_correlations.py](../src/ehl_solver/film_correlations.py) and
-  [constitutive.py](../src/ehl_solver/constitutive.py), plus documentation
-  prose, examples, charts and any copied snippets, require source-level
-  attribution and originality/rights review. An implementation of an
-  equation is not by itself proof that every associated text or table is
-  original or that no other rights apply.
+The owner confirms project ownership and authority for project-authored
+solver, GUI, tests, documentation and generated plots. The BSD-3-Clause
+license does not grant rights to separately owned published material.
 
-This is a risk inventory, not an assertion that the identified uses infringe.
-File-by-file authorship and third-party material review remains open.
+The private checkout contains the Ciulli Figure 13 digitization, digitized
+Venner line-contact arrays, experimental-validation records, NASA/MacLaren
+reference cases, and a derived result image. Examples include
+[`cases/ciulli_2008_figure13_s0_profiles.csv`](../cases/ciulli_2008_figure13_s0_profiles.csv),
+[`examples/run_line_ehl_physical_diagnostics.py`](../examples/run_line_ehl_physical_diagnostics.py),
+[`cases/experimental_validation_candidates.json`](../cases/experimental_validation_candidates.json),
+and `cases/maclaren_*` / `cases/nasa_d8317_*`. The Ciulli article's publisher
+record lists CC BY 3.0, but that does not resolve figure-specific exclusions
+or all attribution requirements. Rights for the Venner digitizations and
+other records have not been established. These files are excluded from the
+wheel and sdist; they remain private evidence and are not licensed by this
+project license.
 
-## MIT versus BSD-3-Clause for project-authored material
+The three sdist fixtures in
+[`tests/fixtures/cpu_release_validation/`](../tests/fixtures/cpu_release_validation/)
+are project-generated finite-roller solver outputs seeded from Hertz contact,
+not digitized experimental curves. They support a report-only qualification
+smoke and are outside the preview's supported solver scope.
 
-Subject to the rights holder's authority and legal review, either
-[MIT](https://spdx.org/licenses/MIT.html) or
-[BSD-3-Clause](https://spdx.org/licenses/BSD-3-Clause.html) is generally
-compatible with using separately licensed permissive dependencies and can be
-used for project-authored code alongside LGPL libraries when the applicable
-LGPL conditions are met. BSD-3-Clause adds a non-endorsement condition; both
-require preservation of their respective notices and disclaimers. Neither
-license overrides third-party component terms, supplies missing ownership
-grants, clears research assets, or eliminates LGPL/Qt and bundled binary
-obligations. GPL-only Qt modules or a combined distribution may impose
-additional conditions; commercial Qt is a separate licensing route.
-Neither option is selected by this document.
+Excluding those assets from wheel/sdist does not sanitize the GitHub
+repository: its current tracked files and prior commits remain. Before making
+the repository public or distributing Git snapshots, either clear the
+remaining materials or use an owner-approved repository/history plan that
+removes uncleared research content. No files are deleted and no Git history
+is rewritten by this candidate task.
 
-## Decisions and release blockers
+## Selected project license
 
-1. Establish who owns or can license every project contribution, generated
-   fixture, documentation asset and relevant prior work; obtain contributor,
-   employer or other rights-holder grants as applicable.
-2. Select project license terms and scope, and identify any separately
-   licensed assets. Do **not** publish or add a project license until
-   authorized by the rights holder.
-3. Determine whether the public GitHub checkout, GitHub-generated archives,
-   PyPI wheel/sdist, optional GUI dependencies, GPU binaries or a packaged
-   desktop installer will be conveyed. Their component and notice duties
-   differ.
-4. Resolve Ciulli attribution/figure applicability; obtain permission or
-   remove/replace Venner digitizations and review other reference data,
-   tables, prose and images where rights cannot be established.
-5. Inventory exact release-resolved transitive and native components on each
-   distributed platform; review the actual PySide6/Qt and PyTorch/CUDA
-   artifacts, license texts, notices, source delivery and replaceability.
-6. Prepare a complete artifact-specific notice/source bundle, obtain legal
-   and rights-holder approval as appropriate, and rerun release gates for the
-   final commit. This draft and the current unpinned snapshots do not clear
-   those gates.
+The owner selected [BSD-3-Clause](https://spdx.org/licenses/BSD-3-Clause.html)
+for project-authored material and permitted commercial use. Its standard
+source/binary notice, disclaimer, and non-endorsement conditions are in the
+included project `LICENSE`. This selection does not relicense dependencies
+or research material and does not by itself resolve LGPL/GPL conditions for
+Qt if a distributor bundles or conveys Qt components. The project does not
+redistribute Qt or PyTorch binaries in the candidate artifacts.
+
+## Current decisions and remaining gates
+
+1. **Project ownership/license:** owner confirmation received; BSD-3-Clause
+   selected and added with the supplied copyright holder/year.
+2. **Wheel/sdist research assets:** excluded by manifest and verified by the
+   candidate artifact checker; retain only the generated qualification
+   fixtures.
+3. **Public GitHub repository:** blocked until tracked research material and
+   reachable history are cleared or removed under an owner-approved plan.
+4. **Dependencies:** the candidate package declares external dependencies but
+   bundles no third-party dependency binaries. The unpinned resolution differs
+   across platforms; any bundled installer, Qt/PyTorch wheel mirror, or binary
+   package requires fresh component and license-notice review.
+5. **Exact candidate validation:** clean local wheel/sdist installation,
+   Windows GUI smoke, numerical smoke, full tests and exact-commit CI remain
+   candidate gates; outcomes are recorded in
+   [RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md).

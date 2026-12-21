@@ -45,12 +45,16 @@ state without running Newton; the report, state and any parent-lineage
 artifacts must already be available to the user. The audit command does not
 include sample EHL result archives in the package.
 
-The wheel and source distribution do not include the tracked example cases
-or full documentation. Obtain them from a checkout of the matching source
-revision. The sdist intentionally retains only the small qualification
-fixtures under `tests/`, not the development test scripts. Distribution
-rights and final release approval remain open; see
-[RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md).
+The wheel and source distribution exclude the repository's `cases/`,
+`examples/`, `docs/`, and `results/` trees, including published-reference
+digitizations and generated plots. The sdist retains only the small,
+project-generated CPU qualification fixtures under `tests/`, not development
+test scripts. The artifacts include the BSD-3-Clause project `LICENSE` and
+`THIRD_PARTY_NOTICES.md`; dependencies are installed separately and are not
+vendored. The private development checkout and its Git history still contain
+research material and are not thereby cleared for public distribution. See
+[RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md) before sharing either
+the package artifacts or a repository snapshot.
 
 The CPU installation requires NumPy, SciPy, Matplotlib and Plotly. Plotly is
 currently a required dependency because the point-run CLI imports the optional

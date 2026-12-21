@@ -25,6 +25,8 @@ def test_cpu_dependencies_exclude_optional_torch():
     ]
 
     assert project["requires-python"] == ">=3.11"
+    assert project["license"] == "BSD-3-Clause"
+    assert project["license-files"] == ["LICENSE", "THIRD_PARTY_NOTICES.md"]
     assert "torch" not in {
         _requirement_name(requirement) for requirement in project["dependencies"]
     }
@@ -85,5 +87,11 @@ def test_distribution_rejects_local_result_and_environment_directories():
     _check_excluded_directories({"ehl_solver/results.py", "src/ehl_solver/__init__.py"})
     with pytest.raises(ValueError, match="excluded paths"):
         _check_excluded_directories({"results/private.npz"})
+    with pytest.raises(ValueError, match="excluded paths"):
+        _check_excluded_directories({"cases/ciulli_2008_figure13_s0_profiles.csv"})
+    with pytest.raises(ValueError, match="excluded paths"):
+        _check_excluded_directories({"examples/run_line_ehl_physical_diagnostics.py"})
+    with pytest.raises(ValueError, match="excluded paths"):
+        _check_excluded_directories({"docs/EXPERIMENTAL_VALIDATION.md"})
     with pytest.raises(ValueError, match="excluded paths"):
         _check_excluded_directories({"src/.venv/package.py"})

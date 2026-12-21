@@ -5,11 +5,15 @@ notes and release checklist, see
 [RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md). Its narrower scope
 does not complete or supersede the V1 gates below.
 
-The proposed dependency/license inventory and draft third-party notices are
-in [DEPENDENCY_LICENSE_INVENTORY.md](DEPENDENCY_LICENSE_INVENTORY.md) and
-[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Ownership, actual
-distribution modes, third-party notices and research-asset rights remain open;
-the documents do not authorize a release or select a project license.
+The current limited-preview release candidate and its gate table are in
+[RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md). On 2026-12-21 the
+owner confirmed project ownership/authority, selected BSD-3-Clause, and
+authorized commercial and public GitHub distribution. The project license is
+in [LICENSE](../LICENSE); dependency and asset handling are in
+[DEPENDENCY_LICENSE_INVENTORY.md](DEPENDENCY_LICENSE_INVENTORY.md) and
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Wheel/sdist asset
+exclusions do not clear the tracked GitHub repository/history. Exact-candidate
+CI and final artifact verification remain separate gates.
 
 **Preview follow-up (2026-12-18):** the user accepted the local Windows GUI,
 including visualization and live diagnostics. All seven CPU release CI jobs

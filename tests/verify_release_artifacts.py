@@ -19,9 +19,13 @@ EXCLUDED_DIRECTORIES = {
     ".venv",
     "__pycache__",
     "build",
+    "cases",
+    "docs",
     "dist",
+    "examples",
     "results",
 }
+LICENSE_FILES = {"LICENSE", "THIRD_PARTY_NOTICES.md"}
 
 
 def _check_excluded_directories(relative_files):
@@ -70,6 +74,17 @@ def verify_artifacts(dist_dir):
             raise ValueError("wheel omits the optional GUI entry point")
         metadata_path = next(name for name in names if name.endswith(".dist-info/METADATA"))
         metadata = BytesParser().parsebytes(wheel.read(metadata_path))
+        if metadata.get("Name") != "ehl-solver" or metadata.get("Version") != "0.1.0":
+            raise ValueError("wheel project name or version does not match the preview")
+        if metadata.get("License-Expression") != "BSD-3-Clause":
+            raise ValueError("wheel must declare the BSD-3-Clause project license")
+        license_paths = {
+            f"{metadata_path.rsplit('/', 1)[0]}/licenses/{name}" for name in LICENSE_FILES
+        }
+        if not license_paths <= names:
+            raise ValueError(f"wheel omits required license/notice files: {license_paths - names}")
+        if not LICENSE_FILES <= set(metadata.get_all("License-File", [])):
+            raise ValueError("wheel metadata omits license/third-party notice file records")
         requirements = metadata.get_all("Requires-Dist", [])
         if any(
             requirement.lower().startswith("torch")
@@ -103,6 +118,11 @@ def verify_artifacts(dist_dir):
         }
         _check_excluded_directories(relative_files)
         _check_sdist_test_files(relative_files)
+        if not LICENSE_FILES <= relative_files:
+            missing_license_files = LICENSE_FILES - relative_files
+            raise ValueError(
+                f"source distribution omits license/notice files: {missing_license_files}"
+            )
         if not any(
             name.endswith("/src/ehl_solver/finite_roller_qualification.py")
             for name in names

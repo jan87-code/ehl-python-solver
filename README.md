@@ -31,12 +31,14 @@ code .
 ## Run a point-contact case
 
 ```bash
-PYTHONPATH=src .venv/bin/python -m ehl_solver.prototype_cli --case cases/circular_200n.json --output results/my_200n_coarse
+PYTHONPATH=src .venv/bin/python -m ehl_solver.prototype_cli --case /path/to/your_case.json --output results/my_case
 ```
 
 After installation, `ehl-run` provides the same interface. Each output directory
-must be new. Start from the shipped 50 N or 200 N JSON configuration, then use
-accepted runs as spatial warm starts for refinement. Outputs include
+must be new. Provide your own SI JSON case file; this package distribution
+does not include research cases, digitized reference data, or example datasets.
+Use accepted runs as spatial warm starts for refinement only within the stated
+numerical limitations. Outputs include
 `report.md`, `fields.png`, exact SI fields, convergence diagnostics and source
 snapshots. The coarse result is not a mesh-converged engineering prediction.
 

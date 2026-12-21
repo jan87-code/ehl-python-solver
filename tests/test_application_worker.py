@@ -189,6 +189,66 @@ def test_worker_gpu_allocation_failure_is_interrupted(tmp_path, monkeypatch):
     assert not (output / "solution.npz").exists()
 
 
+def test_point_worker_gpu_failure_is_interrupted_not_rejected(tmp_path, monkeypatch):
+    import queue
+    import threading
+
+    from ehl_solver import application, application_backend
+    from ehl_solver.application_worker import _worker_entry
+    from ehl_solver.point_cuda import PointCudaExecutionError
+
+    monkeypatch.setattr(
+        application_backend, "_cuda_resources", lambda: {"gpu_memory_free_bytes": 2**30}
+    )
+
+    def fail_cuda(*_args, **_kwargs):
+        raise PointCudaExecutionError("CUDA allocation failed: synthetic out of memory")
+
+    monkeypatch.setattr(application, "PointCudaCorrection", fail_cuda)
+    output = tmp_path / "point-gpu-oom"
+    request = ApplicationRunRequest(small_case(), output, backend="cuda")
+    events = queue.Queue()
+    _worker_entry(request, threading.Event(), events)
+    messages = []
+    while not events.empty():
+        messages.append(events.get())
+    assert messages[-1].kind == "error"
+    assert messages[-1].error.code == "execution_failed"
+    assert "CUDA allocation failed" in messages[-1].error.message
+    saved = load_results(output)
+    assert saved.classification == "interrupted_run"
+    assert saved.report["runtime"]["backend"]["selected"] == "cuda"
+    assert not (output / "solution.npz").exists()
+
+
+def test_cuda_point_worker_cancels_without_promoting_checkpoint(tmp_path):
+    torch = pytest.importorskip("torch")
+    if not torch.cuda.is_available() or torch.version.cuda is None:
+        pytest.skip("NVIDIA CUDA is unavailable")
+    output = tmp_path / "point-cuda-cancelled"
+    worker = ApplicationWorker(
+        ApplicationRunRequest(small_case(), output, backend="cuda", plots=False),
+        cancellation_grace_seconds=20,
+    )
+    worker.start()
+    try:
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            event = worker.poll_event(timeout=0.1)
+            if event and event.progress and event.progress.phase == "solver_iteration":
+                worker.request_cancel()
+                break
+        else:
+            pytest.fail("worker did not report a Newton state")
+        _, terminal = receive_terminal(worker, timeout=60)
+    finally:
+        worker.close()
+    assert terminal.kind == "cancelled"
+    assert not terminal.result.accepted
+    assert load_results(output).classification == "cancelled_run"
+    assert not (output / "solution.npz").exists()
+
+
 def test_spawn_worker_reports_preflight_failure_and_cleans_up(tmp_path):
     worker = ApplicationWorker(
         ApplicationRunRequest(

@@ -880,6 +880,69 @@ def test_gui_cuda_line_worker_matches_independently_audited_cpu(tmp_path, monkey
         app.processEvents()
 
 
+def test_gui_cuda_point_worker_matches_independently_audited_cpu(tmp_path, monkeypatch):
+    import time
+
+    torch = pytest.importorskip("torch")
+    if not torch.cuda.is_available() or torch.version.cuda is None:
+        pytest.skip("NVIDIA CUDA is unavailable")
+    from ehl_solver.application import load_point_case
+
+    app, qt = _qt_app(monkeypatch)
+    window = create_main_window(qt=qt)
+    case = load_point_case(Path(__file__).parents[1] / "cases" / "circular_50n.json")
+    window._populate_case(case)
+    try:
+        cpu_output = tmp_path / "point-cpu"
+        window.output_edit.setText(str(cpu_output))
+        started = time.perf_counter()
+        window._start_run()
+        _wait_for_window_worker(window, app, timeout=180.0)
+        cpu_wall = time.perf_counter() - started
+        reference = window.workflow.open_results(cpu_output)
+        assert reference.classification == "accepted_root", window.status_label.text()
+        assert reference.report["independent_audit"]["numerically_accepted"]
+
+        window.backend_combo.setCurrentIndex(window.backend_combo.findData("cuda"))
+        output = tmp_path / "point-cuda"
+        window.output_edit.setText(str(output))
+        started = time.perf_counter()
+        window._start_run()
+        _wait_for_window_worker(window, app, timeout=180.0)
+        gpu_wall = time.perf_counter() - started
+        gpu = window.workflow.open_results(output)
+        assert gpu.classification == "accepted_root", window.status_label.text()
+        assert gpu.report["independent_audit"]["numerically_accepted"]
+        backend = gpu.report["runtime"]["backend"]
+        assert backend["requested"] == backend["selected"] == "cuda"
+        assert backend["resources"]["gpu_process_peak_allocated_bytes"] > 0
+        assert backend["resources"]["gpu_model"]
+        assert backend["resources"]["cuda_runtime"]
+        assert backend["resources"]["pytorch_version"]
+        assert gpu.diagnostic_history_status == "complete"
+        assert any(
+            r["stage"] == "gmres_true_residual"
+            and r["gmres_true_residual_status"] == "current"
+            and r["gmres_rhs_kind"] == r["gmres_true_residual_rhs_kind"]
+            for r in gpu.diagnostic_history
+        )
+        assert "Backend: cuda -> cuda" in window.result_status.toPlainText()
+        differences = []
+        for actual, expected in (
+            (gpu.pressure_pa, reference.pressure_pa), (gpu.film_m, reference.film_m)
+        ):
+            difference = np.linalg.norm(actual - expected) / np.linalg.norm(expected)
+            differences.append(difference)
+            assert difference < 5e-7
+        print(
+            f"point GUI worker CPU {cpu_wall:.3f}s; CUDA {gpu_wall:.3f}s; "
+            f"pressure/film relative L2 {differences}; resources {backend['resources']}"
+        )
+    finally:
+        window.close()
+        app.processEvents()
+
+
 def test_gui_entrypoint_runs_the_qt_event_loop(monkeypatch):
     app, qt = _qt_app(monkeypatch)
     qt[0].QTimer.singleShot(50, app.quit)

@@ -111,6 +111,114 @@ def test_backend_preflight_rejects_insufficient_gpu_memory(tmp_path, monkeypatch
         run_application(request)
 
 
+def test_point_cuda_preflight_limits_transport_and_workspace(tmp_path, monkeypatch):
+    from ehl_solver import application_backend
+
+    monkeypatch.setattr(
+        application_backend, "_cuda_resources", lambda: {"gpu_memory_free_bytes": 2**30}
+    )
+    donor = preflight_run(ApplicationRunRequest(small_case(), tmp_path / "donor", backend="cuda"))
+    assert donor.ready and donor.backend.selected == "cuda"
+    assert donor.backend.resources["gpu_workspace_estimate_bytes"] > donor.fft_workspace_bytes
+    arithmetic = replace(small_case(), transport="arithmetic")
+    explicit = preflight_run(ApplicationRunRequest(arithmetic, tmp_path / "bad", backend="cuda"))
+    assert not explicit.ready and "donor" in explicit.backend.detail
+    automatic = preflight_run(
+        ApplicationRunRequest(arithmetic, tmp_path / "fallback", backend="auto")
+    )
+    assert automatic.ready and automatic.backend.selected == "cpu"
+    monkeypatch.setattr(
+        application_backend, "_cuda_resources", lambda: {"gpu_memory_free_bytes": 1}
+    )
+    assert not preflight_run(
+        ApplicationRunRequest(small_case(), tmp_path / "oom", backend="cuda")
+    ).ready
+    monkeypatch.setattr(
+        application_backend, "_cuda_resources", lambda: {"gpu_memory_free_bytes": 2**30}
+    )
+    limited = preflight_run(
+        ApplicationRunRequest(small_case(), tmp_path / "limited", backend="cuda",
+                              workspace_limit_bytes=donor.fft_workspace_bytes)
+    )
+    assert not limited.ready
+    assert any(check.name == "gmres_workspace" and check.status == "blocker"
+               for check in limited.checks)
+
+
+@pytest.mark.parametrize("recovery", [False, True])
+def test_point_hybrid_donor_model_matches_application_active_ties_and_recovery(recovery):
+    from ehl_solver.limited_system import LimitedLoadLinearization
+    from ehl_solver.prototype import hertz_guess
+
+    case = small_case()
+    system = case.system()
+    state, _ = hertz_guess(case, system)
+    state[0] = state[system.n] = 0.0
+    active = system.full(state).copy()
+    if recovery:
+        active[0] = not active[0]
+        positive = np.flatnonzero(state[:system.n] > 1e-6)[0]
+        active[positive] = not active[positive]
+    view = system.correction_view(state, active) if recovery else system
+    model = LimitedLoadLinearization(
+        case, state, np.zeros_like(state), preconditioner="local",
+        active_full=active, transport_fraction=0.0,
+    )
+    direction = np.random.default_rng(42).normal(size=state.size) * 1e-4
+    np.testing.assert_allclose(view.residual(state), model.residual(state), atol=1e-12, rtol=1e-12)
+    np.testing.assert_allclose(
+        view.jacobian_vector(state, direction), model.jacobian_vector(state, direction),
+        atol=1e-12, rtol=1e-11,
+    )
+
+
+def test_point_cuda_rejects_incorrect_complete_correction(monkeypatch):
+    from types import SimpleNamespace
+
+    from ehl_solver import point_cuda
+    from ehl_solver.cavitating_newton import CavitatingLinearError
+    from ehl_solver.prototype import hertz_guess
+
+    class BadHybrid:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def __call__(self, _model, state, **_kwargs):
+            return SimpleNamespace(direction=np.zeros_like(state), timings={})
+
+    monkeypatch.setattr(point_cuda, "HybridJFOCorrectionSolver", BadHybrid)
+    case = small_case()
+    system = case.system()
+    state, _ = hertz_guess(case, system)
+    adapter = point_cuda.PointCudaCorrection(case, workspace_limit_bytes=2**30)
+    with pytest.raises(CavitatingLinearError, match="application CPU true-residual gate"):
+        adapter(system, state)
+
+
+@pytest.mark.parametrize("failure", ["out_of_memory", "device_failure"])
+def test_point_cuda_runtime_failure_is_operational_error(monkeypatch, failure):
+    torch = pytest.importorskip("torch")
+    from ehl_solver import point_cuda
+    from ehl_solver.prototype import hertz_guess
+
+    class FailedHybrid:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def __call__(self, _model, _state, **_kwargs):
+            if failure == "out_of_memory":
+                raise torch.cuda.OutOfMemoryError("synthetic out of memory")
+            raise RuntimeError("synthetic CUDA device failure")
+
+    monkeypatch.setattr(point_cuda, "HybridJFOCorrectionSolver", FailedHybrid)
+    case = small_case()
+    system = case.system()
+    state, _ = hertz_guess(case, system)
+    adapter = point_cuda.PointCudaCorrection(case, workspace_limit_bytes=2**30)
+    with pytest.raises(point_cuda.PointCudaExecutionError, match="CUDA correction failed"):
+        adapter(system, state)
+
+
 @pytest.mark.parametrize(
     "cuda_version, hip_version", [(None, None), (None, "6.0"), ("12.8", "6.0")]
 )

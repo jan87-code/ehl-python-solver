@@ -8,6 +8,39 @@ in the first public research release. Transient and thermal modes remain
 future work. See [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md) for the
 separate full-V1 assessment.
 
+### Hybrid CUDA point application
+
+The shared point application and GUI use the existing nonlinear Newton
+driver and independent CPU audits with the existing hybrid donor JFO
+correction. CUDA executes float64 residuals, JVPs and GMRES; sparse
+preconditioning and SuperLU remain on CPU, with host/device transfers on
+preconditioner applications. Each complete correction is also checked with
+the application CPU Jacobian and its existing true-residual gate. Arithmetic
+transport is not supported on CUDA: explicit requests are blocked; Auto
+warns and uses CPU. CUDA execution errors do not fall back silently.
+The FFT and GMRES workspace estimates are not a complete memory estimate.
+
+On Windows 11 / CPython 3.12.9, RTX A2000 Laptop GPU (4 GiB), driver 597.34,
+PyTorch 2.11.0+cu128 / CUDA 12.8, the 50 N 33x33 donor case passed through
+the GUI, spawned worker, CPU audit and version-1 result/journal reopening.
+CPU/CUDA pressure and film relative L2 differences were `1.01e-15` and
+`4.08e-17`, respectively, below a `5e-7` comparison bound matching the
+existing correction-parity bound. One end-to-end GUI/worker observation, including setup and
+transfers, took 11.52 s CPU versus 18.94 s CUDA; it is not evidence of
+acceleration. The CUDA worker's process peak allocated/reserved memory was
+10,289,152 / 23,068,672 bytes. These are single-run, hardware-specific
+observations, not a general operating envelope or physical validation.
+Cancellation is cooperative at Newton-state boundaries, not within GMRES.
+No CUDA claim is made for arithmetic transport, ROCm, other GPUs or large
+grids. No physics or acceptance gate was changed.
+
+The full regression run passed 1,222 tests with one skip and 11 warnings.
+After two simulated device-failure cases were added during that run, the
+current application test module passed all 22 tests separately. The existing
+PyTorch non-writable-array warning remains. Ruff passes excluding the
+pre-existing untracked `.kilo` tree; unrestricted Ruff reports its existing
+E501.
+
 ### CUDA-assisted line application (2026-12-21)
 
 The shared service and GUI now offer CPU (default), Auto and CUDA selection.
@@ -38,19 +71,12 @@ preflight and simulated GPU allocation failure were also exercised.
 `ruff check .` reports the existing E501 in the unrelated untracked `.kilo`
 tree; excluding that tree passes.
 
-The current point application uses a different CPU nonlinear solver and
-cannot use the separate hybrid CUDA JFO/CPU SuperLU research correction
-without an application adapter and its own end-to-end acceptance evidence.
-Explicit point CUDA is therefore blocked; Auto uses CPU with a warning.
-No claim is made for ROCm, other GPU platforms, large grids or other cases.
-No numerical physics or acceptance gates changed.
-
 GPU path inventory:
 
 | Existing path | Scope and application status |
 | --- | --- |
 | Point signed full-film CUDA Newton | Mathematical verification path, not a cavitating application solver. |
-| Point limited JFO hybrid CUDA/CPU SuperLU | Separate donor/MC research solver with selected numerical evidence; not the point application solver or GUI. |
+| Point limited JFO hybrid CUDA/CPU SuperLU | Donor-only correction exposed through the shared application/GUI, with bounded evidence above. MC-limited research paths remain separate. |
 | Line Picard with CUDA elasticity | Exposed in the shared application and GUI for the bounded case above; Reynolds, load control and audits remain on CPU. |
 | Line hybrid CUDA JFO Newton/CPU SuperLU | Separate research solver, not the shared application path. |
 | Finite-roller hybrid CUDA/CPU SuperLU | Separate research workflow, not exposed by the shared point/line application or GUI. |

@@ -138,10 +138,15 @@ In the GUI select **Classical line contact** and **CUDA**. CUDA performs the
 line elasticity FFT only; Reynolds/JFO, load control and audits remain on CPU
 and vectors cross the device boundary in the coupling loop. The FFT estimate
 and free-memory guard do not guarantee sufficient total GPU memory. Explicit
-CUDA failure is not silently retried on CPU. The application's point-contact
-solver does not have a CUDA adapter; a separate hybrid CUDA/CPU SuperLU JFO
-research path exists but is not exposed as that solver. There is no claim of
-a fully GPU-resident JFO solver, physical validation or speedup.
+CUDA failure is not silently retried on CPU. For circular point contact, the
+GUI also offers the existing hybrid CUDA/CPU SuperLU donor correction. CUDA
+executes the residual/JVP and GMRES; the nonlinear driver, SuperLU and
+independent audits run on CPU, with transfers during preconditioning.
+Arithmetic transport is unsupported by this adapter. On the same hardware,
+the source-checkout 50 N, 33x33 donor case passed GUI/worker CPU/CUDA parity
+and saved-result reopening; no clean-wheel point CUDA qualification is claimed.
+The FFT/GMRES estimates do not guarantee sufficient device memory. There is
+no claim of a fully GPU-resident JFO solver, physical validation or speedup.
 
 ## Verified clean-wheel smoke
 

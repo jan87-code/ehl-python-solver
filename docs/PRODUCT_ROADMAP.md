@@ -141,8 +141,9 @@ The application and GUI additionally support a bounded classical line
 case through a separate typed SI configuration and version-2 1-D result
 bundle; the point CLI retains its existing interface. The line path can
 optionally offload elasticity to CUDA while retaining CPU Reynolds, load
-control and audits. The point application has no CUDA adapter. The locally qualified
-65-node case and remaining limits are recorded in [ROADMAP.md](ROADMAP.md).
+control and audits. The point application can use the existing hybrid CUDA
+donor correction with CPU SuperLU and independent CPU audits. The locally
+qualified cases and remaining limits are recorded in [ROADMAP.md](ROADMAP.md).
 This is not completion of R2. Existing flat point-case JSON and on-disk reports
 remain in their legacy formats; `schema_version=1` is currently present on
 the in-process preflight and result models. Finite-roller preflight,

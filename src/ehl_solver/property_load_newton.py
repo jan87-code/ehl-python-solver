@@ -356,6 +356,7 @@ def _solve_property_load_state(
     content_bound_pivots=False,
     state_observer=None,
     diagnostic_observer=None,
+    correction_solver=None,
 ):
     """Shared Newton engine; callers distinguish audited roots from initial guesses.
 
@@ -370,6 +371,10 @@ def _solve_property_load_state(
         raise ValueError("state_observer must be callable or None")
     if diagnostic_observer is not None and not callable(diagnostic_observer):
         raise ValueError("diagnostic_observer must be callable or None")
+    if correction_solver is not None and not callable(correction_solver):
+        raise ValueError("correction_solver must be callable or None")
+    if correction_solver is None:
+        correction_solver = solve_cavitating_correction
 
     def notify(stage, **metrics):
         if diagnostic_observer is not None:
@@ -446,7 +451,7 @@ def _solve_property_load_state(
                         notify(stage, iteration=_iteration, recovery=_recovery, **metrics)
 
                 try:
-                    linear = solve_cavitating_correction(
+                    linear = correction_solver(
                         view,
                         z,
                         maximum_krylov_cycles=maximum_krylov_cycles,
@@ -487,6 +492,9 @@ def _solve_property_load_state(
                     "slope": slope,
                     "trials": [],
                 }
+                if hasattr(linear, "timings"):
+                    model["linear_timings"] = linear.timings
+                    model["field_factorization"] = "hybrid_cpu_superlu_schur"
                 if state_observer is not None:
                     model["active_override_indices"] = np.flatnonzero(
                         full != system.full(z)

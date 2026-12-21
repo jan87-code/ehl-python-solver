@@ -39,15 +39,18 @@ def _cuda_resources() -> dict[str, object]:
     }
 
 
-def assess_backend(requested: str, *, is_line: bool, fft_bytes: int) -> BackendAssessment:
+def assess_backend(
+    requested: str, *, is_line: bool, fft_bytes: int,
+    point_transport: str | None = None, gmres_bytes: int = 0,
+) -> BackendAssessment:
     if requested not in {"auto", "cpu", "cuda"}:
         raise ValueError("backend must be 'auto', 'cpu', or 'cuda'")
     if requested == "cpu":
         return BackendAssessment(requested, "cpu", "pass", "CPU (NumPy/SciPy).", {})
-    if not is_line:
+    if not is_line and point_transport != "donor":
         detail = (
-            "The shared point-contact solver has no CUDA adapter; the separate hybrid "
-            "JFO research solver is not interchangeable with this application path."
+            "CUDA point contact requires donor transport; arithmetic transport is unsupported. "
+            + ("Auto will use CPU." if requested == "auto" else "Explicit CUDA cannot run.")
         )
         return BackendAssessment(
             requested, "cpu" if requested == "auto" else "unavailable",
@@ -56,9 +59,12 @@ def assess_backend(requested: str, *, is_line: bool, fft_bytes: int) -> BackendA
     resources: dict[str, object] = {}
     try:
         resources = _cuda_resources()
-        if fft_bytes > int(resources["gpu_memory_free_bytes"]) // 2:
+        estimated_bytes = fft_bytes + gmres_bytes
+        resources["gpu_workspace_estimate_bytes"] = estimated_bytes
+        if estimated_bytes > int(resources["gpu_memory_free_bytes"]) // 2:
             raise MemoryError(
-                f"Line FFT estimate {fft_bytes} bytes exceeds half of currently free GPU memory"
+                f"GPU FFT/GMRES estimate {estimated_bytes} bytes exceeds half of "
+                "currently free GPU memory"
             )
     except (RuntimeError, OSError, AssertionError, MemoryError) as exc:
         return BackendAssessment(
@@ -68,9 +74,12 @@ def assess_backend(requested: str, *, is_line: bool, fft_bytes: int) -> BackendA
             + ("Auto will use CPU." if requested == "auto" else "Explicit CUDA cannot run."),
             resources,
         )
-    return BackendAssessment(
-        requested, "cuda", "pass",
+    detail = (
         "CUDA float64 line elasticity FFT; Reynolds, load control and audits run on CPU. "
-        "Fields transfer between CPU and GPU during coupling iterations.",
-        resources,
+        "Fields transfer between CPU and GPU during coupling iterations."
+        if is_line else
+        "Hybrid donor JFO: CUDA float64 residual/JVP and GMRES; CPU nonlinear solve, "
+        "SuperLU preconditioning and independent audit. Krylov preconditioning transfers "
+        "vectors between CPU and GPU."
     )
+    return BackendAssessment(requested, "cuda", "pass", detail, resources)

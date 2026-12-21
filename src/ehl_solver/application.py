@@ -20,6 +20,7 @@ from ehl_solver.application_backend import BackendAssessment, assess_backend
 from ehl_solver.elasticity import fft_workspace_estimate
 from ehl_solver.heartbeat import SolverHeartbeat
 from ehl_solver.line_application_case import LineApplicationCase
+from ehl_solver.point_cuda import PointCudaCorrection, PointCudaExecutionError
 from ehl_solver.property_coupled import PropertyCoupledSolution
 from ehl_solver.property_load_newton import (
     PropertyLoadNewtonError,
@@ -208,7 +209,13 @@ def preflight_run(request: ApplicationRunRequest) -> CasePreflight:
     case = request.case
     nodes = case.ny * case.nx
     _, fft_bytes = fft_workspace_estimate((case.ny, case.nx))
-    backend = assess_backend(request.backend, is_line=False, fft_bytes=fft_bytes)
+    from ehl_solver.device_krylov import gmres_workspace_estimate
+
+    gmres_bytes = gmres_workspace_estimate(2 * (case.ny - 2) * (case.nx - 2) + 1, 60, 600)
+    backend = assess_backend(
+        request.backend, is_line=False, fft_bytes=fft_bytes,
+        point_transport=case.transport, gmres_bytes=gmres_bytes,
+    )
     checks = [
         PreflightCheck(
             "case_validation", "pass", "PointContactCase validated its SI inputs and grid."
@@ -255,6 +262,16 @@ def preflight_run(request: ApplicationRunRequest) -> CasePreflight:
             else "Workspace limit must be a positive integer.",
         )
     )
+    if backend.selected == "cuda":
+        checks.append(
+            PreflightCheck(
+                "gmres_workspace",
+                "pass" if workspace_valid and gmres_bytes <= request.workspace_limit_bytes
+                else "blocker",
+                f"Device GMRES workspace estimate is {gmres_bytes} bytes; "
+                f"configured limit is {request.workspace_limit_bytes} bytes.",
+            )
+        )
 
     output_available = not request.output_directory.exists()
     checks.append(
@@ -390,7 +407,7 @@ def run_application(
             output_directory=request.output_directory,
             preflight=preflight,
         ) from exc
-    except (OSError, ValueError, TypeError, MemoryError) as exc:
+    except (OSError, ValueError, TypeError, MemoryError, PointCudaExecutionError) as exc:
         raise ApplicationError(
             "execution_failed",
             "execution",
@@ -834,6 +851,11 @@ def run_case(
     heartbeat_status = "interrupted"
     try:
         try:
+            correction_solver = None
+            if report["runtime"]["backend"]["selected"] == "cuda":
+                correction_solver = PointCudaCorrection(
+                    case, workspace_limit_bytes=workspace_limit_bytes
+                )
             root = _solve_property_load_state(
                 system,
                 state,
@@ -845,6 +867,7 @@ def run_case(
                 content_bound_pivots=True,
                 state_observer=observe,
                 diagnostic_observer=diagnostic_observer if heartbeat else None,
+                correction_solver=correction_solver,
             )
             heartbeat_status = "finished"
         except PropertyLoadNewtonError:
@@ -893,6 +916,18 @@ def run_case(
     ):
         raise RuntimeError("Independent final acceptance disagrees with nonlinear solver")
     report["history_audit"] = audit_history(history)
+    if report["runtime"]["backend"]["selected"] == "cuda":
+        import torch
+
+        device = report["runtime"]["backend"]["resources"]["device_index"]
+        torch.cuda.synchronize(device)
+        free, total = torch.cuda.mem_get_info(device)
+        report["runtime"]["backend"]["resources"].update(
+            gpu_memory_free_after_bytes=int(free),
+            gpu_memory_total_bytes=int(total),
+            gpu_process_peak_allocated_bytes=int(torch.cuda.max_memory_allocated(device)),
+            gpu_process_peak_reserved_bytes=int(torch.cuda.max_memory_reserved(device)),
+        )
     save_state(directory / "solution.npz", system, latest["state"], root)
     report["state_sha256"] = digest(directory / "solution.npz")
     write()
@@ -908,7 +943,11 @@ def run_case(
         status=report["status"],
         force_audit=report["independent_audit"],
         newton_corrections=len(history),
-        backend="CPU (NumPy/SciPy)",
+        backend=(
+            "Hybrid CUDA / CPU SuperLU"
+            if report["runtime"]["backend"]["selected"] == "cuda"
+            else "CPU (NumPy/SciPy)"
+        ),
         runtime_seconds=time.perf_counter() - started,
         field_archive_path=directory / "solution.npz",
         reference_case=case,
@@ -918,6 +957,7 @@ def run_case(
     report["run_summary_metadata"] = (
         summary_figure.with_name(f"{summary_figure.stem}_metadata.json").name
     )
+    report["runtime"]["run_elapsed_seconds"] = time.perf_counter() - started
     write()
     write_markdown(directory, report)
     if plots:

@@ -215,7 +215,10 @@ record lists CC BY 3.0, but that does not resolve figure-specific exclusions
 or all attribution requirements. Rights for the Venner digitizations and
 other records have not been established. These files are excluded from the
 wheel and sdist; they remain private evidence and are not licensed by this
-project license.
+project license. The repository-wide file-by-file provenance assessment,
+including the MATLAB-source-specific Python reproduction, source attribution,
+generated plots, and required manual decisions, is in
+[SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md](SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md).
 
 The three sdist fixtures in
 [`tests/fixtures/cpu_release_validation/`](../tests/fixtures/cpu_release_validation/)
@@ -227,8 +230,10 @@ Excluding those assets from wheel/sdist does not sanitize the GitHub
 repository: its current tracked files and prior commits remain. Before making
 the repository public or distributing Git snapshots, either clear the
 remaining materials or use an owner-approved repository/history plan that
-removes uncleared research content. No files are deleted and no Git history
-is rewritten by this candidate task.
+removes uncleared research content. The current audit identifies the Ciulli
+and Venner digitizations and the MATLAB-source-specific reproductions as
+manual-clearance blockers. No files are deleted and no Git history is
+rewritten by this candidate task.
 
 ## Selected project license
 

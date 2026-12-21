@@ -252,3 +252,24 @@ free physical RAM and 60 GiB free commit for the deferred 769x577 +0.25 mrad
 case; extrapolation and temporary allocations are uncertain. A current
 roller preflight warning does not supersede that gate. Do not change solver
 tolerances, physical inputs or acceptance gates to satisfy release criteria.
+# Scientific-source provenance gate (current assessment)
+
+The repository-wide provenance and copyright review is recorded in
+[SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md](SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md)
+and linked from the
+[release-rights inventory](DEPENDENCY_LICENSE_INVENTORY.md). No paper PDFs,
+scanned publication figures, or original MATLAB source files are tracked.
+However, the private tracked tree contains two publication digitizations
+(Ciulli Figure 13 and Venner/ten Napel Figures 5–6), a Python reproduction
+specific to user-supplied MATLAB code without recorded redistribution
+permission, and paper-dependent prose/comparison tables requiring manual
+review. The Ciulli article's publisher metadata is recorded as CC BY 3.0, but
+the figure-level scope and required attribution remain unverified.
+
+**Status: public GitHub source distribution remains blocked.** Exclusion of
+`cases/`, `examples/`, `docs/`, and `results/` from wheel/sdist does not clear
+tracked Git files, source archives, or reachable history. Resolve the specific
+manual decisions in the audit report or remove uncleared material under an
+owner-approved repository/history plan before making the repository public.
+This assessment changes no scientific implementation or qualification
+result.

@@ -9,6 +9,11 @@ evidence is preserved. The GitHub repository and reachable history are not
 sanitized for public distribution. No release has been merged, tagged,
 published, or made public.
 
+The Ciulli Figure 13 profile digitization is now documented as covered by the
+article-wide CC BY 3.0 license with attribution. This does not clear the
+separate Venner digitizations, paper-specific prose, or all reachable Git
+history; see the current source-rights audit below.
+
 The proposed supported product remains a limited CPU research preview, not
 physically validated V1. Current asset and dependency handling is detailed in
 [DEPENDENCY_LICENSE_INVENTORY.md](DEPENDENCY_LICENSE_INVENTORY.md) and
@@ -20,7 +25,7 @@ physically validated V1. Current asset and dependency handling is detailed in
 | --- | --- | --- |
 | Owner authority and project terms | **Pass, owner-confirmed** | Owner confirmed private development outside employment duties, no employer-owned code/confidential information, no unresolved contributor claims, and authorization for public GitHub/commercial use. BSD-3-Clause selected; copyright holder/year are recorded in [LICENSE](../LICENSE). |
 | Research data in Python distributions | **Pass** | Built and inspected wheel/sdist; artifact verifier confirmed research directories excluded and required license/notices present. Three project-generated numerical qualification fixtures remain in the sdist. |
-| Public GitHub source distribution | **Blocker** | Identified research-derived cases, digitizations, examples and generated image remain in tracked files and reachable history. Do not make the repository public or distribute Git snapshots until these are cleared or removed under an owner-approved repository/history plan. Private evidence has not been deleted or rewritten. |
+| Public GitHub source distribution | **Blocker** | The attributed Ciulli Figure 13 digitization is cleared for retention, but Venner/ten Napel digitizations and paper-specific prose/comparison material remain under review in tracked files and history. Do not make the repository public or distribute Git snapshots until remaining items and reachable-history handling are cleared or resolved under an owner-approved plan. Private evidence has not been deleted or rewritten. |
 | Dependency notices and metadata | **Pass for current non-vendored artifacts** | Wheel and sdist declare BSD-3-Clause and include the project license plus dependency-notice index. External dependencies are not vendored; Qt and PyTorch/CUDA binaries are not included. Dependencies are version ranges, not a locked cross-platform SBOM; bundled dependency redistribution would require a separate exact-component audit. |
 | Clean wheel/sdist build and install | **Pass** | Candidate SHA `1b94af442083b4540c50b0a59e31b9afc2fcd529`; wheel and sdist installed non-editably into separate clean environments outside the checkout. `pip check`, entry-point/foundation smoke, artifact verification and installed-fixture provenance audit passed. SHA-256: wheel `0026e6c35f4a0013816d70f8c77c055e3679f8f714331615e9b2d444acfcd332`; sdist `3ca915e8142d91a154b7c4cb80501aacf4c7eb534058d34beda58d5c4b947502`. |
 | Windows GUI and numerical smoke | **Pass for tested CPU workflow** | Fresh non-editable wheel `[gui]` install launched and cleanly closed `ehl-gui`; focused GUI/worker/packaging tests: 43 passed, 8 Matplotlib deprecation warnings. Exact-candidate wheel ran the 50 N, 33x33 CPU case to `accepted_numerical_root`; independent force was 50 N and scaled maximum mass residual `6.278e-12`. This is not experimental or mesh/domain validation. |
@@ -342,12 +347,17 @@ researcher, institution, publication, or repository. The prototype and its
 Python reproduction are treated as original project-developed material, not
 as an unknown third-party solver.
 
-Manual clearance remains required for (a) Ciulli Figure 13 digitized profiles
-whose figure-level CC BY scope and attribution have not been verified,
-(b) Venner and ten Napel Figures 5–6 digitized arrays with no recorded
-redistribution license, and (c) paper-specific prose and comparison tables
+The Ciulli Figure 13 profile digitization is now assessed as covered by the
+article-wide CC BY 3.0 license, with its source citation, license link, and
+digitization changes recorded beside the CSV and in the validation
+documentation. The generated comparison outputs have accompanying attribution metadata, and
+the analysis generator now writes it for future outputs. Keep that metadata
+with its figures and tables when redistributing them. Manual clearance remains required for
+(a) Venner and ten Napel Figures 5–6 digitized arrays with no recorded
+redistribution license and (b) paper-specific prose and comparison tables
 that need side-by-side source review. The project-implemented literature
 equations are separately attributed; no third-party solver source tree or
 publisher figures were found in tracked files. Until those publication
-review items are resolved or removed from the public candidate and its history
-under an approved plan, public GitHub source distribution remains **blocked**.
+review items and the reachable-history review are resolved or removed from
+the public candidate under an approved plan, public GitHub source
+distribution remains **blocked**.

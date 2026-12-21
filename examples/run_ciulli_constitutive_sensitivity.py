@@ -20,6 +20,11 @@ from ehl_solver.limited_newton import LimitedNewtonError, solve_limited_load
 from ehl_solver.limited_system import LimitedLoadProbe
 from ehl_solver.prototype import PointContactCase
 
+if __package__:
+    from examples.ciulli_figure13_attribution import figure13_attribution_metadata
+else:
+    from ciulli_figure13_attribution import figure13_attribution_metadata
+
 
 class _BarusFluid:
     def __init__(self, case, *, constant_density):
@@ -197,6 +202,7 @@ def run(case_path, baseline_directory, output_directory, profile_csv):
     }
     report = {
         "equation": "donor-flux JFO/Elrod-Adams",
+        "figure13_attribution": figure13_attribution_metadata(),
         "grid_ny_nx": [base.ny, base.nx],
         "domain_half_width_mm": [
             base.domain_half_width_x_m * 1e3,

@@ -25,6 +25,10 @@ from examples.analyze_ciulli_donor_grid import (
     profile_error_metrics,
     regional_mesh_comparison,
 )
+from examples.ciulli_figure13_attribution import (
+    figure13_attribution_metadata,
+    write_figure13_attribution,
+)
 
 EXPECTED_GRIDS = (65, 129, 257, 513, 1025)
 PROFILE_DIRECTIONS = ("longitudinal", "transverse")
@@ -792,9 +796,11 @@ def analyze(mesh_directories, profile_csv, output_directory):
         ),
         "no_solver_run": True,
     }
+    result["figure13_attribution"] = figure13_attribution_metadata()
 
     output_directory = Path(output_directory)
     output_directory.mkdir(parents=True, exist_ok=True)
+    write_figure13_attribution(output_directory)
     (output_directory / "uncertainty_summary.json").write_text(
         json.dumps(result, indent=2, allow_nan=False)
     )

@@ -1256,7 +1256,12 @@ Three experimental-paper candidates have now been recorded in
 Ciulli et al. (2008) Figure 13's `S=0`, `u_e=0.2 m/s` transverse and
 longitudinal profiles have now been digitized into
 [`cases/ciulli_2008_figure13_s0_profiles.csv`](../cases/ciulli_2008_figure13_s0_profiles.csv),
-with explicit plot read-off uncertainty. The paper reports the ambient
+with explicit project-estimated plot read-off uncertainty. The figure is
+assessed as covered by the article-wide CC BY 3.0 license; the complete
+attribution and digitization-change notice is in
+[`EXPERIMENTAL_VALIDATION.md`](EXPERIMENTAL_VALIDATION.md) and the CSV's
+[adjacent notice](../cases/ciulli_2008_figure13_s0_profiles.csv.attribution.md).
+The paper reports the ambient
 viscosity, density, pressure-viscosity coefficient, temperature, load, and
 geometry needed for an initial isothermal case; neither original interferograms
 nor pressure-dependent refractive-index correction is a prerequisite. The

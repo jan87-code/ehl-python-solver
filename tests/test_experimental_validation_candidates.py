@@ -81,7 +81,18 @@ def test_ciulli_candidate_reproduces_reported_hertz_geometry_and_refines_consist
 
 def test_ciulli_figure13_profiles_are_digitized_for_both_s0_midplanes():
     case_data = next(case for case in load_cases() if case["id"].startswith("ciulli_2008"))
-    csv_path = CASES_PATH.parent / case_data["experimental_observation"]["reference_csv"]
+    observation = case_data["experimental_observation"]
+    rights = observation["reference_license"]
+    assert rights["name"] == "CC BY 3.0"
+    assert rights["uri"] == "https://creativecommons.org/licenses/by/3.0/"
+    assert rights["attribution_notice"] == (
+        "ciulli_2008_figure13_s0_profiles.csv.attribution.md"
+    )
+    assert observation["digitization_uncertainty_provenance"].startswith(
+        "Project-estimated"
+    )
+
+    csv_path = CASES_PATH.parent / observation["reference_csv"]
     with csv_path.open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream))
 
@@ -98,9 +109,7 @@ def test_ciulli_figure13_profiles_are_digitized_for_both_s0_midplanes():
     assert min(float(row["film_thickness_um"]) for row in transverse) == pytest.approx(0.25)
     assert min(float(row["film_thickness_um"]) for row in longitudinal) == pytest.approx(0.36)
     assert (
-        case_data["experimental_observation"][
-            "pressure_dependent_refractive_index_correction_applied"
-        ]
+        observation["pressure_dependent_refractive_index_correction_applied"]
         is False
     )
 

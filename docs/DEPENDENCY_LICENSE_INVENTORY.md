@@ -216,17 +216,70 @@ reference cases, and a derived result image. Examples include
 [`cases/ciulli_2008_figure13_s0_profiles.csv`](../cases/ciulli_2008_figure13_s0_profiles.csv),
 [`examples/run_line_ehl_physical_diagnostics.py`](../examples/run_line_ehl_physical_diagnostics.py),
 [`cases/experimental_validation_candidates.json`](../cases/experimental_validation_candidates.json),
-and `cases/maclaren_*` / `cases/nasa_d8317_*`. The Ciulli article's publisher
-record lists CC BY 3.0, but that does not resolve figure-specific exclusions
-or all attribution requirements. Redistribution rights for the Venner
+and `cases/maclaren_*` / `cases/nasa_d8317_*`. The Ciulli Figure 13 rights
+assessment is recorded below. It does not clear unrelated Ciulli operating
+inputs or paper-derived prose. Redistribution rights for the Venner
 digitizations are not established. The NASA/MacLaren case files record
 attributed factual inputs and project-derived parameterizations, not
 reproduced publication figures; paper-specific prose and comparison tables
 remain subject to the review in the audit. These files are excluded from the
-wheel and sdist; third-party publication material is not licensed by this
-project license. The repository-wide file-by-file provenance assessment,
+wheel and sdist. The repository-wide file-by-file provenance assessment,
 including the owner-confirmed MATLAB prototype provenance, source attribution,
-generated plots, and required manual decisions, is in
+generated plots, and remaining manual decisions, is in
+[SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md](SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md).
+
+### Ciulli Figure 13 rights review (2026-12-21)
+
+**Conclusion:** Figure 13 appears covered by the article-wide CC BY 3.0
+license. On the evidence below, the S = 0 digitized profiles and adaptations
+may be redistributed without seeking separate permission, provided the CC BY
+attribution and change notices accompany them. CC BY 3.0 permits reproduction,
+distribution, and adaptations in any medium and does not impose a
+noncommercial restriction, subject to its attribution and other terms. This
+is an evidence-based clearance assessment, not legal advice or a guarantee
+against contrary publisher or third-party evidence.
+
+- **Publication:** E. Ciulli, T. Draexl, and K. Stadler, "Film Thickness
+  Analysis for EHL Contacts under Steady-State and Transient Conditions by
+  Automatic Digital Image Processing," *Advances in Tribology*, vol. 2008,
+  Article 325187, 16 pages (2008), DOI
+  [10.1155/2008/325187](https://doi.org/10.1155/2008/325187). The accessible
+  article copy identifies Hindawi Publishing Corporation; Crossref currently
+  lists Wiley as publisher.
+- **License evidence:** the article's first-page notice says (c) 2008 E. Ciulli
+  et al. and that the article is distributed under the Creative Commons
+  Attribution License. Crossref's record identifies the version-of-record
+  license as
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The Figure 13
+  caption has no separate credit or exclusion, and the surrounding text
+  presents the figure as sample results from the authors' measurements.
+- **Access limitation:** Wiley's DOI landing page returned HTTP 403 during
+  this review. The license notice and figure caption were checked in an
+  accessible full-text copy, and the Crossref metadata was fetched directly;
+  no direct publisher-site PDF verification was possible. No separate
+  third-party figure exclusion was found in the accessible article copy.
+- **Required attribution:** identify the authors, article title, journal,
+  DOI/source, and CC BY 3.0 URI; mark the profiles as digitized/adapted and
+  describe the sampling/rounding; distinguish project-estimated uncertainties
+  from author-supplied measurements; do not imply endorsement. CC BY 3.0
+  sections 4(a) and 4(b) require the license URI (or license copy), preservation
+  of applicable notices, and reasonable author/title/source and adaptation
+  credit. The exact notice is in
+  [`cases/ciulli_2008_figure13_s0_profiles.csv.attribution.md`](../cases/ciulli_2008_figure13_s0_profiles.csv.attribution.md).
+
+| Asset and location | Figure 13 relationship | Disposition |
+|---|---|---|
+| `cases/ciulli_2008_figure13_s0_profiles.csv` and adjacent `.attribution.md` | 21 transverse and 21 longitudinal S = 0 points, with project-estimated uncertainty values. | **Cleared with attribution** in the current tree. The article-derived profile values remain under CC BY 3.0; project-authored uncertainty annotations/additions are under BSD-3-Clause. The notice identifies both scopes and the project changes. |
+| `cases/experimental_validation_candidates.json`; `tests/test_experimental_validation_candidates.py`; `docs/EXPERIMENTAL_VALIDATION.md` | Records source metadata, profile summary values, or tests that load/assert the digitized values. | **Cleared with attribution** when distributed with the linked data notice and the attribution in the validation documentation. These project-authored records are not a substitute for the source notice. |
+| `examples/analyze_ciulli_donor_grid.py`; `examples/analyze_ciulli_validation_uncertainty.py`; `examples/run_ciulli_constitutive_sensitivity.py`; `examples/ciulli_figure13_attribution.py` | Project-authored analysis consumers and shared attribution metadata writer. The two JSON-report generators embed the attribution; the uncertainty analysis also writes `figure13_attribution.json` beside generated tables and figures. | **Retain as project code.** Generated profile-derived outputs carry the full citation, license URI, adaptation description, and uncertainty provenance in their JSON report or sidecar. |
+| `results/ciulli_20261118_donor_65_1025_regional_validation/` and `_v2/`: `figure13_donor_profile_regions.png`, `figure13_profile_residuals.png`, `figure13_profile_predictions.csv`, `figure13_profile_metrics_1025.json`, `profile_region_agreement_1025.csv`, `central_and_minimum_film_comparison.json`, and `uncertainty_summary.json`; `results/ciulli_20261118_donor_65_1025_uncertainty/`: `figure13_donor_profile_comparison.png`, `figure13_profile_predictions.csv`, `figure13_profile_metrics_1025.json`, and `uncertainty_summary.json` | Project-generated comparisons/metrics containing or derived from the digitized profiles. Each of the three local output directories now has `figure13_attribution.json`; the current analysis generator writes this sidecar and embeds the same metadata in its summary. | **Cleared with accompanying metadata when kept together.** The sidecar includes the citation, CC BY 3.0 URI, digitization changes, and an explicit distinction between digitized profile values and project-estimated uncertainty. The results remain ignored/untracked and absent from release artifacts. |
+| Tracked `results/ciulli_20261112_hybrid_1025_r20_1536mib_heartbeat_retry3/` summary PNG and metadata | Project solver visualization; it does not overlay or reproduce Figure 13 data. | **Not a Figure 13 derivative.** Its separate case-input provenance is outside this focused clearance. |
+| Wheel/sdist and historical Git snapshots | No current files exist in `dist/`; `MANIFEST.in` prunes `cases/`, `examples/`, `docs/`, and `results/`. The tracked profile blob is `b647b892f33a507f0457785b5cd94669b1fed79e`; relevant additions are commits `17cac04fcce4230f85f07437fa6bd54612d63cc5` and `43e7143c375d44950f17473547e18789f29e469a`. | No current package artifact contains the digitization. Historical versions remain in reachable Git history without the current sidecar; no history was rewritten. Keep the current notice available when distributing the repository and do not distribute detached historical CSV snapshots without attribution. |
+
+This finding clears only Figure 13 and its attributed S = 0 digitization.
+It does not clear the separate Ciulli case inputs, Venner/ten Napel
+digitizations, or paper-specific prose/tables. The complete assessment and
+remaining repository-publication blockers are in
 [SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md](SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md).
 
 The three sdist fixtures in

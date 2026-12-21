@@ -39,14 +39,23 @@ conditions, disclaimers, `NOTICE` material, and any other required
 corresponding-source or replacement information. BSD-3-Clause's
 non-endorsement condition applies to its own covered material.
 
-## Excluded research and development material
+## Research material in the source repository
 
 The release wheel and source distribution exclude the repository's `cases/`,
 `examples/`, `docs/`, and `results/` trees. This excludes the Ciulli Figure 13
 digitization, Venner line-contact digitized arrays, paper-derived candidate
 tables/cases, plots, and associated development documentation from these
-artifacts. They remain in the private development checkout as evidence and
-are not licensed for redistribution by this notice.
+artifacts. The Figure 13 S = 0 profiles are present in the source repository
+under the article's CC BY 3.0 terms, with source and change attribution in
+the adjacent `cases/ciulli_2008_figure13_s0_profiles.csv.attribution.md`.
+Both the CSV and its sidecar are excluded from these package artifacts, so
+this notice does not itself distribute the data or grant rights to them. The
+CC BY 3.0 terms do not cover the separate Venner digitizations or other
+paper-derived material. Figure 13 comparison outputs require the full
+attribution in their caption or accompanying metadata before redistribution.
+The inventory and evidence are recorded in
+`docs/DEPENDENCY_LICENSE_INVENTORY.md`, which is also excluded from these
+package artifacts.
 
 The source distribution retains only the three small CPU release qualification
 fixtures under `tests/fixtures/cpu_release_validation/`. They are generated

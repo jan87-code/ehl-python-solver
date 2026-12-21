@@ -108,6 +108,24 @@ intervals. The digitized central plateau is about `0.46 micrometer`; the
 transverse constriction minima are about `0.25 micrometer`, and the
 longitudinal outlet minimum about `0.36 micrometer`.
 
+#### Source license and attribution
+
+The article's copyright notice applies a Creative Commons Attribution
+License. Crossref records the version-of-record license as CC BY 3.0, and no
+separate credit or exclusion was found in Figure 13's caption. The data file
+has a [nearby attribution notice](../cases/ciulli_2008_figure13_s0_profiles.csv.attribution.md)
+with the complete citation, license link, and digitization changes. In brief:
+
+> Digitized from Figure 13 in E. Ciulli, T. Draexl, and K. Stadler, "Film
+> Thickness Analysis for EHL Contacts under Steady-State and Transient
+> Conditions by Automatic Digital Image Processing," *Advances in Tribology*,
+> vol. 2008, Article 325187 (2008), https://doi.org/10.1155/2008/325187.
+> Copyright (c) 2008 E. Ciulli et al.; licensed under CC BY 3.0,
+> https://creativecommons.org/licenses/by/3.0/. The S = 0 profiles were
+> digitized, sampled, rounded, and tabulated; the per-point digitization
+> uncertainties are project estimates, not author-supplied values. The
+> original figure image is not reproduced.
+
 The authors report a film-measurement method uncertainty of about
 `0.01 micrometer` on a Hertz contact and estimate additional deviations of
 about the same order in EHL due to pressure dependence of refractive index.

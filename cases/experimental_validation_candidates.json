@@ -126,6 +126,13 @@
         "source_figure": "13",
         "source_page": 10,
         "reference_csv": "ciulli_2008_figure13_s0_profiles.csv",
+        "reference_license": {
+          "name": "CC BY 3.0",
+          "uri": "https://creativecommons.org/licenses/by/3.0/",
+          "attribution_notice": "ciulli_2008_figure13_s0_profiles.csv.attribution.md",
+          "modification": "S=0 longitudinal and transverse traces digitized from Figure 13, sampled every 10 micrometers, and rounded to 0.01 micrometer."
+        },
+        "digitization_uncertainty_provenance": "Project-estimated; not supplied by the article's authors.",
         "digitization_method": "400 dpi local PDF render; coordinates calibrated from labeled plot ticks; values sampled every 10 micrometers and rounded to 0.01 micrometer",
         "profile_directions": {
           "x": "entrainment direction",

@@ -18,9 +18,10 @@ CI and final artifact verification remain separate gates.
 **Preview follow-up (2026-12-18):** the user accepted the local Windows GUI,
 including visualization and live diagnostics. All seven CPU release CI jobs
 passed for runtime commit `399f433d0431aa141419f6a6798149b9b513d769`.
-This is not CI for a later candidate. Project ownership, distribution terms,
-third-party obligations and bundled fixture rights remain unresolved, so the
-preview is not ready for final release approval.
+This is not CI for a later candidate. Project ownership and distribution terms
+were unresolved at that time; the owner later confirmed them on 2026-12-21.
+The current source-rights status and remaining blockers are recorded in the
+scientific-source provenance gate below.
 
 **Decision: blocked. Do not tag V1.** The capability and evidence assessment
 began at solver revision `c2ede009726256a1454f42d48926443c5c8fa445` on
@@ -266,17 +267,30 @@ prototype and Python reproduction are therefore treated as
 project-developed material, subject to any evidence of copied third-party
 expressions.
 
-The private tracked tree contains the Ciulli Figure 13 and Venner/ten Napel
-Figures 5–6 digitizations, plus paper-dependent prose/comparison tables that
-require manual review. The Ciulli article's publisher metadata is recorded as
-CC BY 3.0, but the figure-level scope and required attribution remain
-unverified.
+**Ciulli Figure 13: cleared with attribution, subject to the stated evidence
+limit.** The article's first-page copyright notice applies a Creative Commons
+Attribution License; Crossref records CC BY 3.0 for the version of record;
+and the Figure 13 caption has no separate credit or exclusion. The accessible
+article text presents the figure as sample results from the authors'
+measurements. The complete citation, CC BY 3.0 link, and digitization/change
+notice are now in the CSV sidecar and
+[experimental-validation documentation](EXPERIMENTAL_VALIDATION.md). Wiley's
+DOI landing page returned 403, so this review could not inspect the publisher
+PDF directly; the conclusion is evidence-based, not legal advice.
 
-**Status: public GitHub source distribution remains blocked.** Exclusion of
-`cases/`, `examples/`, `docs/`, and `results/` from wheel/sdist does not clear
-tracked Git files, source archives, or reachable history. Resolve the specific
-publication-data and prose decisions in the audit report or remove uncleared
-material under an owner-approved repository/history plan before making the
-repository public. The MATLAB prototype itself is not an unknown
+Generated Figure 13 comparison outputs in three ignored local `results/`
+directories now have an adjacent `figure13_attribution.json` notice. The
+analysis generator writes the same metadata for future outputs; keep that
+sidecar with the comparison figures and tables when redistributing them. The
+current wheel/sdist contain no such assets (`MANIFEST.in` prunes the relevant
+directories). The tracked Git history retains older CSV snapshots and was
+not rewritten; do not distribute detached historical snapshots without the
+attribution notice.
+
+**Status: public GitHub source distribution remains blocked** by the
+uncleared Venner/ten Napel digitizations, paper-specific prose/comparison
+review, and full reachable-history review. Excluding `cases/`, `examples/`,
+`docs/`, and `results/` from wheel/sdist does not clear tracked Git files,
+source archives, or history. The MATLAB prototype itself is not an unknown
 third-party-authorship blocker. This assessment changes no scientific
 implementation or qualification result.

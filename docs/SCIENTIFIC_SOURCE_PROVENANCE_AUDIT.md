@@ -27,19 +27,18 @@ all paper-specific prose is independently phrased.
 
 The remaining publication-related clearance work concerns:
 
-1. Digitized data from Ciulli et al. (2008) Figure 13 and Venner and ten
-   Napel (1990) Figures 5–6. The Ciulli article is listed as CC BY 3.0 in
-   publisher metadata, but the applicable figure credit/license and required
-   attribution have not been verified. No redistribution permission for the
-   Venner digitizations was found.
+1. Digitized data from Venner and ten Napel (1990) Figures 5–6. No
+   redistribution permission was found. The Ciulli et al. (2008) Figure 13
+   digitization is separately assessed below as covered by CC BY 3.0, with
+   attribution recorded in the current tree.
 2. Paper-specific prose and comparison tables that need side-by-side review
    against the publications. This is a review gap, not a finding of copying.
 
 These sources are already excluded from the wheel and sdist by `MANIFEST.in`.
 That exclusion does **not** clear tracked files, GitHub source archives, or
 reachable Git history. Public repository/source distribution remains blocked
-until these publication-material reviews are resolved or the affected
-material is removed under an owner-approved repository/history plan.
+by the uncleared Venner digitizations, paper-specific prose review, and
+historical-source review.
 
 ## Audit scope and evidence limits
 
@@ -116,10 +115,11 @@ implementation was copied.
 
 | File/location | Known or suspected source and material | License/permission evidence | Recommendation |
 |---|---|---|---|
-| `cases/ciulli_2008_figure13_s0_profiles.csv`; `cases/experimental_validation_candidates.json:128`; `docs/EXPERIMENTAL_VALIDATION.md:6-15, 88-112`; Ciulli analyses in `examples/analyze_ciulli_donor_grid.py` and `examples/analyze_ciulli_validation_uncertainty.py` | 21-point transverse and 21-point longitudinal S=0 film profiles digitized from Ciulli, Draexl, and Stadler (2008), Figure 13, DOI `10.1155/2008/325187`. The repository records calibration ticks, rounding, read-off uncertainty, and the paper's lack of pressure-dependent refractive-index correction. | Publisher metadata is recorded as listing CC BY 3.0. The source figure's own credit/rights line and exact attribution/change notice have not been verified from the original article. The CSV has no embedded source/license notice. | **Exclude pending verification.** If the figure is covered by CC BY 3.0, record complete attribution, source link, license, and that data were digitized/modified; otherwise obtain permission or remove the digitization and dependent tables/plots from public source/history. |
+| `cases/ciulli_2008_figure13_s0_profiles.csv` and adjacent `.attribution.md`; `cases/experimental_validation_candidates.json:128`; `tests/test_experimental_validation_candidates.py`; `tests/test_packaging_metadata.py`; `docs/EXPERIMENTAL_VALIDATION.md`; Figure 13 comparison sections in `docs/VALIDATION_REPORT.md` and `docs/ROADMAP.md`; Ciulli analysis scripts and shared metadata writer in `examples/` | 21-point transverse and 21-point longitudinal S=0 film profiles digitized from Ciulli, Draexl, and Stadler (2008), Figure 13, DOI `10.1155/2008/325187`. The CSV contains project-estimated pointwise digitization uncertainty; repository documentation records calibration, rounding, and that the paper did not apply the pressure-dependent refractive-index correction. | The article's first-page notice applies a Creative Commons Attribution License; Crossref records CC BY 3.0 for the version of record. Figure 13's caption has no separate credit/exclusion, and surrounding text presents it as the authors' sample results. The DOI landing page returned 403, so direct publisher-site PDF verification was unavailable. | **Cleared with attribution in the current tree.** The CSV sidecar, candidate JSON, tests, and comparison docs carry or point to the source/license/change notice. No separate permission is indicated by the evidence reviewed. The comparison generators now embed or write full attribution metadata; see generated outputs below. |
 | `examples/run_line_ehl_physical_diagnostics.py:44-66, 276-299, 502-517`; `examples/analyze_line_ehl_m20_grid_sensitivity.py:505-549, 612` | Arrays `VENNER_FIG5_X`, `VENNER_FIG5_PRESSURE`, `VENNER_FIG5_FILM_X`, and `VENNER_FIG5_FILM`, plus Figure 6 spike measurements, digitized from Venner and ten Napel (1990), Figures 5–6 and Table 1. The arrays drive comparison plots and error tables. | Citation and estimated digitization uncertainty are documented; no open license or permission is recorded. | **Exclude pending permission/rights confirmation.** Do not redistribute the arrays, derivative tables, or plots until cleared. |
 | `cases/experimental_validation_candidates.json`; `cases/ciulli_15n_donor.json`; `cases/nasa_d8317_table1_k1_probe*.json`; `cases/maclaren_pao4_20c_1p2_probe*.json` | Curated bibliographic records, reported experimental/model inputs, and project-derived SI parameterizations from Cameron–Gohar (1966), Gohar (1971), Ciulli et al. (2008), NASA TN D-8317/D-8166, and MacLaren and Kadiric (2024). These files do not contain article scans; the NASA case is explicitly a parameterized numerical-table probe, and the MacLaren case records conditional assumptions rather than digitized Figure 7 data. | Sources are cited in the associated docs. No blanket redistribution permission is recorded. Most values are factual operating/table data, but the selection/compilation and any figure-derived points require source-specific review. | **Retain with precise attribution after review.** Preserve the distinction between reported facts, inferred/rounded values, and project assumptions; exclude any plot-derived series without a rights basis. |
-| `cases/ciulli_20261112_*`, `cases/ciulli_513_*`, and similar solver diagnostic JSON | Project-produced run metadata, seed sensitivity, numerical audit, or convergence summaries. Paper names identify the case lineage; the reported solver outputs were computed by this project. | Project-generated, with input provenance described in the data/docs. | **Retain as project results**, but review any derived comparisons that reproduce uncleared digitized points. |
+| `cases/ciulli_15n_donor.json`; `cases/ciulli_20261112_device_preconditioner_diagnostics.json`; `cases/ciulli_20261112_device_preconditioner_root_cause_v2.json`; `cases/ciulli_513_donor_run_metadata.json`; `cases/ciulli_513_seed_sensitivity_summary.json`; `cases/ciulli_core_ridge_diagnostic_summary.json`; `cases/ciulli_jfo_device_operator_summary.json`; `cases/ciulli_outlet_device_diagnostic_summary.json`; local untracked `cases/ciulli_20261112_device_preconditioner_root_cause.json` | Ciulli operating-point inputs and project-generated run metadata, seed sensitivity, numerical audits, and solver diagnostics. These names do not indicate that the content was extracted from Figure 13; the Figure 13-dependent data path is listed separately above. | The cases/diagnostics are separate from the digitized Figure 13 series. Inputs and paper-specific context still need their own source review; numerical state and diagnostic outputs are project generated. The untracked file is pre-existing and was not changed. | **Not Figure 13 derivatives.** Retain as private/project evidence; assess other reported inputs and provenance independently before public distribution. |
+| Other tracked `examples/*ciulli*.py` and `tests/test_ciulli_*.py` files not named above | Project-authored solver runners, device/elasticity/JFO benchmarks, outlet/grid diagnostics, and tests. The exact CSV readers are the three analysis scripts listed in the Figure 13 row; other Ciulli-named files concern operating-point or numerical studies. | No external source code was identified; papers and case operating inputs are separately cited in the associated docs. | **Retain as project code**, subject to separate provenance review of any paper-derived constants/data; not Figure 13 data unless a direct profile consumer is identified. |
 
 ### 4. Figures, generated results, and documentation prose
 
@@ -127,6 +127,23 @@ implementation was copied.
   pressure/film visualization. It contains no publisher artwork and does not
   overlay digitized Ciulli measurements. **Retain as generated project output**;
   it remains excluded from the wheel/sdist with `results/`.
+- The working tree contains Figure 13 comparison outputs under
+  `results/ciulli_20261118_donor_65_1025_regional_validation/`,
+  `results/ciulli_20261118_donor_65_1025_regional_validation_v2/`, and
+  `results/ciulli_20261118_donor_65_1025_uncertainty/`. The profile PNGs,
+  prediction/metrics CSV and JSON files, region-agreement table, central/minimum
+  comparison, and uncertainty summary are project-generated adaptations or
+  analyses of the digitized profiles. They are ignored/untracked and absent
+  from current distribution artifacts. Each directory now contains a
+  `figure13_attribution.json` sidecar, and the analysis generator writes this
+  metadata for future outputs. **Redistribute the plots/tables with their
+  sidecar**, which identifies the CC BY 3.0 source, digitization changes, and
+  project-generated uncertainty estimates.
+- Other `results/ciulli_*` folders in the checkout are solver runs,
+  checkpoints, or project numerical diagnostics. The one Git-tracked Ciulli
+  summary PNG and its metadata are listed above and are not Figure 13
+  comparisons. No other tracked Ciulli result image or Figure 13 output was
+  found; the exact comparison assets above are ignored/untracked.
 - The two tracked NPZ qualification fixtures are generated solver states,
   seeded from a Hertz initializer and used for report-only audit tests.
   **Retain as project-generated fixtures**; the existing sdist manifest includes
@@ -139,14 +156,19 @@ implementation was copied.
   obvious verbatim blocks, but full-text source copies were unavailable.
   **Manual side-by-side review is required** for paper-specific narrative,
   tables transcribed from publications, and result tables derived from the
-  Ciulli/Venner digitizations before public source distribution.
+  uncleared Venner digitizations before public source distribution. The
+  attributed Ciulli profile data may remain in the current source tree under
+  CC BY 3.0; retain the adjacent attribution notice.
 
 ## Unresolved manual decisions and release actions
 
-1. **Ciulli Figure 13 rights:** inspect the article's figure credit and license
-   scope, then record full CC BY attribution and modification notice if
-   applicable; otherwise obtain permission or exclude the CSV and dependent
-   comparison products.
+1. **Ciulli Figure 13 rights:** the article-wide CC BY 3.0 license appears to
+   cover Figure 13; the adjacent CSV notice and the attribution in
+   `docs/EXPERIMENTAL_VALIDATION.md` record the source and changes. Preserve
+   them with the data. Generated comparison outputs now have adjacent
+   attribution JSON; keep it with each delivered set. Historical commits were
+   not rewritten; do not distribute detached historical CSV snapshots without
+   attribution.
 2. **Venner Figure 5/6 rights:** identify a redistribution license or obtain
    permission for the digitized arrays and their derived comparison outputs;
    otherwise exclude them from public source/history.

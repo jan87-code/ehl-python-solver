@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pytest
 
@@ -9,6 +11,36 @@ from examples.analyze_ciulli_validation_uncertainty import (
     _profile_region_assessment,
     _validate_sequence,
 )
+from examples.ciulli_figure13_attribution import (
+    figure13_attribution_metadata,
+    write_figure13_attribution,
+)
+
+
+def test_figure13_output_attribution_sidecar_distinguishes_data_and_estimates(
+    tmp_path,
+):
+    path = write_figure13_attribution(tmp_path)
+    metadata = json.loads(path.read_text(encoding="utf-8"))
+
+    assert metadata == figure13_attribution_metadata()
+    assert metadata["source_license"]["uri"] == (
+        "https://creativecommons.org/licenses/by/3.0/"
+    )
+    assert "publisher-PDF verification was unavailable" in (
+        metadata["license_verification_limit"]
+    )
+    assert metadata["measurement_distinction"]["digitization_uncertainty"].startswith(
+        "Project-estimated"
+    )
+    assert (
+        metadata["measurement_distinction"][
+            "paper_applied_pressure_dependent_refractive_index_correction"
+        ]
+        is False
+    )
+    assert metadata["measurement_distinction"]["original_figure_image_reproduced"] is False
+    assert write_figure13_attribution(tmp_path) == path
 
 
 def _case(grid):

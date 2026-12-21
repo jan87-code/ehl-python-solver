@@ -16,6 +16,11 @@ from ehl_solver.pressure_analysis import (
     outlet_spike_diagnostics,
 )
 
+if __package__:
+    from examples.ciulli_figure13_attribution import figure13_attribution_metadata
+else:
+    from ciulli_figure13_attribution import figure13_attribution_metadata
+
 MAIN_X_M = (-100e-6, 60e-6)
 MAIN_Y_M = (-75e-6, 75e-6)
 OUTLET_WINDOW_M = (75e-6, 175e-6)
@@ -1012,6 +1017,7 @@ def analyze(mesh_directories, domain_directories, profile_csv):
         direction: _profile_comparison(finest, rows, direction)
         for direction in ("longitudinal", "transverse")
     }
+    summary["figure13_attribution"] = figure13_attribution_metadata()
     for run in mesh:
         pressure_x, pressure = centerline_pressure_profile(
             run["x_m"], run["y_m"], run["pressure_pa"]

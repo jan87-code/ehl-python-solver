@@ -1,5 +1,12 @@
 # V1 release-readiness assessment
 
+**Scope update (2026-12-21):** the first public research preview now requires
+both circular point and classical line contact. The shared CPU application and
+GUI have a locally audited 65-node line-case workflow; see
+[ROADMAP.md](ROADMAP.md#classical-line-contact-in-the-shared-application-2026-12-21).
+Earlier hosted candidate CI does not qualify this later development change.
+Physical-validation, final-candidate CI and release-approval gates remain open.
+
 For the distinct, limited **v0.1.0 CPU research preview** decision, draft
 notes and release checklist, see
 [RESEARCH_PREVIEW_0_1_0.md](RESEARCH_PREVIEW_0_1_0.md). Its narrower scope

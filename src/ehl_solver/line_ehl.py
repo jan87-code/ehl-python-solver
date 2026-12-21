@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -303,8 +303,13 @@ def solve_line_ehl_at_offset(
     maximum_iterations_per_stage: int = 150,
     maximum_property_iterations: int = 100,
     initial_pressure_pa: ArrayLike | None = None,
+    iteration_observer: Callable[[float, LineEHLIteration], None] | None = None,
 ) -> LineEHLSolution:
-    """Converge Reynolds/JFO and plane-strain elasticity at prescribed ``h0``."""
+    """Converge Reynolds/JFO and plane-strain elasticity at prescribed ``h0``.
+
+    An observer may inspect completed coupling iterations or request
+    cancellation by raising an exception. Its exception is not suppressed.
+    """
     if not isinstance(case, LineContactEHLCase):
         raise ValueError("case must be a LineContactEHLCase")
     if (
@@ -336,6 +341,8 @@ def solve_line_ehl_at_offset(
         for value in (maximum_iterations_per_stage, maximum_property_iterations)
     ):
         raise ValueError("iteration budgets must be positive integers")
+    if iteration_observer is not None and not callable(iteration_observer):
+        raise ValueError("iteration_observer must be callable or None")
 
     selected = make_backend() if backend is None else backend
     geometry_m = case.geometry_m
@@ -440,6 +447,8 @@ def solve_line_ehl_at_offset(
                 tuple(history),
                 f"{selected.platform}/{selected.device}",
             )
+            if iteration_observer is not None:
+                iteration_observer(float(central_film_offset_m), history[-1])
             admissible = (
                 audit["mass_maximum"] <= mass_tolerance
                 and audit["relative_local_balance"] <= 1e-10

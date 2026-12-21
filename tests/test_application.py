@@ -46,6 +46,22 @@ def test_preflight_reports_resource_and_existing_output_blockers(tmp_path):
         run_application(request)
 
 
+def test_line_preflight_rejects_point_seeds_and_too_small_workspace(tmp_path):
+    from ehl_solver.gui import _default_line_case
+
+    request = ApplicationRunRequest(
+        case=_default_line_case(), output_directory=tmp_path / "line",
+        seed_directory=tmp_path / "point-seed", workspace_limit_bytes=1,
+        maximum_iterations=100,
+    )
+    preflight = preflight_run(request)
+    assert not preflight.ready
+    assert preflight.grid_nodes == 65
+    assert {check.name for check in preflight.checks if check.status == "blocker"} == {
+        "fft_workspace", "seed_artifacts"
+    }
+
+
 def test_preflight_warns_for_explicit_higher_node_budget(tmp_path):
     case = replace(small_case(), ny=151, nx=151, maximum_physical_nodes=30000)
     preflight = preflight_run(ApplicationRunRequest(case, tmp_path / "run"))
@@ -79,6 +95,36 @@ def test_progress_callback_failure_is_reported_without_starting_run(tmp_path):
     assert exc.value.code == "progress_callback_failed"
     assert exc.value.phase == "progress"
     assert not output.exists()
+
+
+def test_line_progress_failure_is_not_reported_as_numerical_rejection(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from ehl_solver import line_application
+    from ehl_solver.gui import _default_line_case
+
+    iteration = SimpleNamespace(
+        compliance_factor=1.0, iteration=1, mass_maximum=0.1,
+        film_defect_scaled=0.1, pressure_update_relative=0.1,
+    )
+
+    def fake_solve(*args, coupling_options, **kwargs):
+        try:
+            coupling_options["iteration_observer"](1e-7, iteration)
+        except (RuntimeError, ValueError):
+            pytest.fail("observer failure was mistaken for a root-finding failure")
+
+    def fail_on_iteration(event):
+        if event.diagnostic and event.diagnostic["stage"] == "line_coupling_iteration":
+            raise RuntimeError("event transport failed")
+
+    monkeypatch.setattr(line_application, "solve_line_ehl_at_load", fake_solve)
+    with pytest.raises(ApplicationError, match="event transport failed") as error:
+        run_application(
+            ApplicationRunRequest(_default_line_case(), tmp_path / "line", maximum_iterations=100),
+            progress_callback=fail_on_iteration,
+        )
+    assert error.value.code == "progress_callback_failed"
 
 
 def test_solver_rejection_is_a_result_not_an_accepted_root(tmp_path, monkeypatch):

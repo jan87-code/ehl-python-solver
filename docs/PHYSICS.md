@@ -1319,6 +1319,18 @@ backend applies the existing GPU-capable plane-strain FFT operator; the
 vectors cross the device boundary during coupling. Thus CUDA parity is
 required, but GPU speedup is not assumed for this one-dimensional workload.
 
+The shared CPU application maps its typed `classical_line_contact` case to
+this existing NumPy solver. It uses the Hertz line half-width for `L`, Hertz
+peak pressure for `p_ref`, and the explicitly entered film scale, logarithmic
+datum and h0 bracket. The isothermal fluid uses the entered Roelands index
+and the existing default Roelands and Dowson-Higginson reference constants.
+The existing coupling and load gates are retained; the application also
+independently checks the CPU flux, line load, direct elastic convolution and
+film reconstruction before recording numerical acceptance. Results do not
+establish grid convergence or physical validation. See
+[ROADMAP.md](ROADMAP.md#classical-line-contact-in-the-shared-application-2026-12-21)
+for the bounded case and evidence.
+
 The minimum-film scale is compared with the approximate fully flooded,
 isothermal line-contact proximity equation
 `H_min=1.6*G**0.6*U**0.7*W**(-0.13)` summarized in Marian et al. (2020),

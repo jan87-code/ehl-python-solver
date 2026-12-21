@@ -1,4 +1,4 @@
-"""Shared application workflow for the bounded circular point-contact solver."""
+"""Shared application workflow for stationary contact solvers."""
 
 import hashlib
 import json
@@ -14,9 +14,11 @@ from typing import Literal
 
 import numpy as np
 import scipy
+from scipy.fft import next_fast_len
 
 from ehl_solver.elasticity import fft_workspace_estimate
 from ehl_solver.heartbeat import SolverHeartbeat
+from ehl_solver.line_application_case import LineApplicationCase
 from ehl_solver.property_coupled import PropertyCoupledSolution
 from ehl_solver.property_load_newton import (
     PropertyLoadNewtonError,
@@ -39,7 +41,7 @@ from ehl_solver.visualization import write_run_summary
 
 @dataclass(frozen=True)
 class ApplicationRunRequest:
-    case: PointContactCase
+    case: PointContactCase | LineApplicationCase
     output_directory: Path
     seed_directory: Path | None = None
     maximum_iterations: int = 30
@@ -87,7 +89,7 @@ class ApplicationProgress:
 @dataclass(frozen=True)
 class ApplicationRunResult:
     schema_version: int
-    case: PointContactCase
+    case: PointContactCase | LineApplicationCase
     status: str
     accepted: bool
     output_directory: Path
@@ -150,8 +152,49 @@ def preflight_run(request: ApplicationRunRequest) -> CasePreflight:
     """Check request, output, seed artifact presence and the solver FFT guard."""
     if not isinstance(request, ApplicationRunRequest):
         raise TypeError("request must be an ApplicationRunRequest")
+    if isinstance(request.case, LineApplicationCase):
+        case = request.case
+        fft_bytes = 64 * next_fast_len(3 * case.nx - 2)
+        workspace_valid = (
+            type(request.workspace_limit_bytes) is int and request.workspace_limit_bytes > 0
+        )
+        workspace_fits = (
+            workspace_valid
+            and fft_bytes <= min(request.workspace_limit_bytes, 2**28)
+        )
+        iteration_valid = (
+            type(request.maximum_iterations) is int and 1 <= request.maximum_iterations <= 100
+        )
+        checks = (
+            PreflightCheck("case_validation", "pass", "Line-contact SI inputs validated."),
+            PreflightCheck(
+                "iteration_budget", "pass" if iteration_valid else "blocker",
+                "Line coupling iteration budget must be an integer within 1..100.",
+            ),
+            PreflightCheck(
+                "fft_workspace", "pass" if workspace_fits else "blocker",
+                f"Line FFT estimate is {fft_bytes} bytes; the operator limit is 268435456 "
+                f"bytes and the requested limit is {request.workspace_limit_bytes} bytes.",
+            ),
+            PreflightCheck(
+                "output_directory", "blocker" if request.output_directory.exists() else "pass",
+                "Output directory must not already exist.",
+            ),
+            PreflightCheck(
+                "seed_artifacts", "pass" if request.seed_directory is None else "blocker",
+                "Line contact uses an h0 bracket; point-contact seed directories are incompatible.",
+            ),
+        )
+        return CasePreflight(
+            schema_version=1,
+            ready=all(check.status != "blocker" for check in checks),
+            grid_nodes=case.nx,
+            fft_workspace_bytes=fft_bytes,
+            workspace_limit_bytes=request.workspace_limit_bytes,
+            checks=checks,
+        )
     if not isinstance(request.case, PointContactCase):
-        raise TypeError("request.case must be a validated PointContactCase")
+        raise TypeError("request.case must be a validated point- or line-contact case")
 
     case = request.case
     nodes = case.ny * case.nx
@@ -293,16 +336,21 @@ def run_application(
                 maximum_iterations=request.maximum_iterations,
             ),
         )
-        report = run_case(
-            request.case,
-            request.output_directory,
-            seed_directory=request.seed_directory,
-            maximum_iterations=request.maximum_iterations,
-            plots=request.plots,
-            workspace_limit_bytes=request.workspace_limit_bytes,
-            progress_callback=progress_callback,
-            cancellation_requested=cancellation_requested,
-        )
+        if isinstance(request.case, LineApplicationCase):
+            from ehl_solver.line_application import run_line_case
+
+            report = run_line_case(request, progress_callback, cancellation_requested)
+        else:
+            report = run_case(
+                request.case,
+                request.output_directory,
+                seed_directory=request.seed_directory,
+                maximum_iterations=request.maximum_iterations,
+                plots=request.plots,
+                workspace_limit_bytes=request.workspace_limit_bytes,
+                progress_callback=progress_callback,
+                cancellation_requested=cancellation_requested,
+            )
     except _ProgressCallbackFailure as exc:
         raise ApplicationError(
             "progress_callback_failed",
@@ -350,16 +398,19 @@ def run_application(
                 force_n=(
                     float(report["independent_audit"]["force_n"])
                     if "independent_audit" in report
+                    and "force_n" in report["independent_audit"]
                     else None
                 ),
                 mass_maximum=(
                     float(report["independent_audit"]["mass"]["mass_maximum"])
                     if "independent_audit" in report
+                    and "mass" in report["independent_audit"]
                     else None
                 ),
                 central_film_m=(
                     float(report["independent_audit"]["central_film_m"])
                     if "independent_audit" in report
+                    and "central_film_m" in report["independent_audit"]
                     else None
                 ),
             ),

@@ -102,6 +102,41 @@ def test_spawn_worker_cooperatively_cancels_without_promoting_checkpoint(tmp_pat
     assert any(event.kind == "progress" for event in events)
 
 
+def test_line_worker_cancels_at_a_coupling_boundary(tmp_path):
+    from ehl_solver.gui import _default_line_case
+
+    output = tmp_path / "line-cancelled"
+    worker = ApplicationWorker(
+        ApplicationRunRequest(
+            case=_default_line_case(), output_directory=output, maximum_iterations=100
+        ),
+        cancellation_grace_seconds=20,
+    )
+    worker.start()
+    try:
+        deadline = time.monotonic() + 30
+        saw_coupling = False
+        while time.monotonic() < deadline:
+            event = worker.poll_event(timeout=0.1)
+            if event and event.progress and event.progress.diagnostic:
+                if event.progress.diagnostic["stage"] == "line_coupling_iteration":
+                    saw_coupling = True
+                    worker.request_cancel()
+                    break
+        assert saw_coupling
+        _, terminal = receive_terminal(worker, timeout=30)
+    finally:
+        worker.close()
+
+    assert terminal.kind == "cancelled"
+    assert terminal.result.status == "cancelled"
+    assert not terminal.result.accepted
+    result = load_results(output)
+    assert result.classification == "cancelled_run"
+    assert result.diagnostic_history_status == "complete"
+    assert not (output / "solution.npz").exists()
+
+
 def test_spawn_worker_reports_preflight_failure_and_cleans_up(tmp_path):
     worker = ApplicationWorker(
         ApplicationRunRequest(

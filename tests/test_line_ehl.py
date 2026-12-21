@@ -90,11 +90,17 @@ def test_line_ehl_config_uses_explicit_n_per_m_and_rejects_total_force():
 
 def test_coupled_line_ehl_closes_n_per_m_and_passes_independent_audits():
     case = _case()
+    observed = []
     root = solve_line_ehl_at_load(
         case,
         (0.1e-6, 1.0e-6),
         load_tolerance=1e-6,
-        coupling_options=_coupling_options(),
+        coupling_options={
+            **_coupling_options(),
+            "iteration_observer": lambda offset, iteration: observed.append(
+                (offset, iteration)
+            ),
+        },
     )
     solution = root.coupled_solution
     direct_operator = PlaneStrainLineElasticityOperator(
@@ -139,6 +145,26 @@ def test_coupled_line_ehl_closes_n_per_m_and_passes_independent_audits():
         atol=1e-20,
     )
     assert solution.film_thickness_m[case.x_m.size // 2] > 0.0
+    assert observed
+    assert any(
+        offset == root.central_film_offset_m and iteration.compliance_factor == 1.0
+        for offset, iteration in observed
+    )
+
+
+def test_line_iteration_observer_can_interrupt_a_solve():
+    class StopIterationObserver(Exception):
+        pass
+
+    def stop(_offset, _iteration):
+        raise StopIterationObserver("cancelled")
+
+    with pytest.raises(StopIterationObserver, match="cancelled"):
+        solve_line_ehl_at_load(
+            _case(33),
+            (0.1e-6, 1.0e-6),
+            coupling_options={**_coupling_options(), "iteration_observer": stop},
+        )
 
 
 def test_rejected_load_bracket_preserves_converged_h0_trials():

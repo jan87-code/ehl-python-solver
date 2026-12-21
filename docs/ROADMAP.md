@@ -2,15 +2,38 @@
 
 ## Product and release direction
 
-The [product/GUI plan](PRODUCT_ROADMAP.md) records the user-requested sequence:
-finish and validate the steady point-contact core; stabilize the shared
-application/inputs/results; build the GUI and final everyday-use documentation;
-then pass the v1 release gate and merge into `main`. The plan places line
-contact, transient isothermal behavior, steady TEHL and combined transient
-TEHL outside v1. Bounded stationary line-contact research has since been
-implemented; its separate qualification limits do not change the release
-scope. See [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md) for the
-current assessment.
+The [product/GUI plan](PRODUCT_ROADMAP.md) records the product direction.
+The owner now requires both circular point contact and classical line contact
+in the first public research release. Transient and thermal modes remain
+future work. See [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md) for the
+separate full-V1 assessment.
+
+### Classical line contact in the shared application (2026-12-21)
+
+The GUI and spawned CPU worker now use the existing load-controlled 1-D
+line EHL solver, with a separate typed SI case and N/m load. The point CLI
+and version-1 point bundles remain unchanged. Version-2 line bundles retain
+1-D SI fields, checksums, journal and source snapshot. Final line acceptance
+also independently recomputes flux, line load and direct elasticity. A worker
+terminated before its final summary is conservatively interrupted rather than
+recovering an uncommitted line solution.
+
+The 65-node case in [line_1000n_per_m.json](../cases/line_1000n_per_m.json)
+passed GUI case loading, preflight, spawned NumPy worker, independent audit
+and saved-bundle reopening on Windows 11 / CPython 3.12.9. Its audited line
+load was 999.9999991 N/m, relative load error `8.64e-10`, maximum mass
+residual `2.72e-11`, local/global balance `7.03e-11` / `8.83e-11`, and
+direct elasticity relative discrepancy `1.52e-16`. The sampled minimum film
+was 180.787 nm and maximum pressure 12.326 MPa. These are rounded results
+from one discrete case, not an operating envelope or physical validation.
+Cancellation is cooperative between coupling iterations, not inside a
+Reynolds/property solve. Large grids can be expensive; GUI line inputs are
+bounded to 4,097 nodes. GUI platform and exact-release-candidate CI for this
+new path remain unqualified. No equations or solver tolerances were changed.
+The focused point/line application, worker, results, GUI and solver regression
+passed 85 tests; the final full suite passed 1,205 tests with one skip and
+11 warnings. `ruff check .` reports the existing E501 in the unrelated,
+untracked `.kilo` tree; `ruff check . --exclude .kilo` passes.
 
 The circular point-contact validation phase is **frozen at a
 preliminary-evidence level** as of 2026-11-19. This closes the bounded

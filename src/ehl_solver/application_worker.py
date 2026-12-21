@@ -26,6 +26,7 @@ from ehl_solver.application import (
     write_failure_markdown,
     write_markdown,
 )
+from ehl_solver.line_application_case import LineApplicationCase
 from ehl_solver.results import write_result_manifest
 
 
@@ -57,6 +58,19 @@ def _validated_saved_root(request):
         report = json.loads(summary_path.read_text(encoding="utf-8"))
         if report.get("status") != "accepted_numerical_root":
             return None, None
+        if isinstance(request.case, LineApplicationCase):
+            from ehl_solver.line_application import audit_saved_line_solution
+            from ehl_solver.results import load_results
+
+            saved = load_results(output)
+            expected = {"type": "classical_line_contact", **asdict(request.case)}
+            if saved.case_configuration != expected:
+                return None, "saved line case does not match the worker request"
+            audit = audit_saved_line_solution(request.case, output / "solution.npz")
+            if not audit["numerically_accepted"]:
+                return None, "saved line state failed independent numerical qualification"
+            report["independent_audit"] = audit
+            return (request.case, report, audit), None
         case, root, report = load_run(output)
         if case != request.case:
             return None, "saved case does not match the worker request"
@@ -70,6 +84,8 @@ def _validated_saved_root(request):
 
 
 def _requalify_uncommitted_solution(request):
+    if isinstance(request.case, LineApplicationCase):
+        return None, None
     output = request.output_directory
     summary_path = output / "summary.json"
     state_path = output / "solution.npz"
@@ -121,7 +137,7 @@ def _is_final_nonaccepted_run(request):
         return False
     if (
         not isinstance(report, dict)
-        or report.get("case") != clean_json(asdict(request.case))
+        or report.get("case") != _case_values(request.case)
         or report.get("status") not in {"cancelled", "rejected"}
     ):
         return False
@@ -133,6 +149,13 @@ def _is_final_nonaccepted_run(request):
             "state_sha256" not in report
         )
     return True
+
+
+def _case_values(case):
+    values = clean_json(asdict(case))
+    if isinstance(case, LineApplicationCase):
+        return {"type": "classical_line_contact", **values}
+    return values
 
 
 def _mark_interrupted_artifacts(request, message):
@@ -159,7 +182,7 @@ def _mark_interrupted_artifacts(request, message):
         report = {}
     if not isinstance(report, dict):
         report = {}
-    report.setdefault("case", asdict(request.case))
+    report.setdefault("case", _case_values(request.case))
     report["status"] = "interrupted"
     report["failure_reason"] = message
     report["worker"] = {"status": "terminated", "accepted_root_recovered": False}
@@ -170,7 +193,13 @@ def _mark_interrupted_artifacts(request, message):
         summary_path,
         json.dumps(clean_json(report), indent=2, allow_nan=False),
     )
-    write_failure_markdown(output, report)
+    if isinstance(request.case, LineApplicationCase):
+        (output / "report.md").write_text(
+            f"# Classical line-contact run\n\nStatus: interrupted\n\n{message}\n",
+            encoding="utf-8",
+        )
+    else:
+        write_failure_markdown(output, report)
     write_result_manifest(output)
 
 
@@ -517,7 +546,7 @@ class ApplicationWorker:
         if (
             not isinstance(report, dict)
             or report.get("status") != status
-            or report.get("case") != clean_json(asdict(self.request.case))
+            or report.get("case") != _case_values(self.request.case)
         ):
             return None
         audit = report.get("independent_audit")
@@ -530,12 +559,18 @@ class ApplicationWorker:
             return None
         report_path = output / "report.md"
         if not report_path.exists():
-            write_failure_markdown(output, report)
+            if isinstance(self.request.case, LineApplicationCase):
+                report_path.write_text(
+                    f"# Classical line-contact run\n\nStatus: {status}\n",
+                    encoding="utf-8",
+                )
+            else:
+                write_failure_markdown(output, report)
         write_result_manifest(output)
         return ApplicationRunResult(
             schema_version=1,
             case=self.request.case,
-            status="cancelled",
+            status=status,
             accepted=False,
             output_directory=output,
             report_path=report_path,
@@ -556,10 +591,11 @@ class ApplicationWorker:
             "status": "accepted_root_requalified_after_worker_exit",
             "postprocessing_complete": bool(report.get("run_summary_figure")),
         }
-        try:
-            write_markdown(output, report)
-        except (OSError, KeyError, TypeError, ValueError) as exc:
-            report["worker_recovery"]["report_error"] = f"{type(exc).__name__}: {exc}"
+        if not isinstance(case, LineApplicationCase):
+            try:
+                write_markdown(output, report)
+            except (OSError, KeyError, TypeError, ValueError) as exc:
+                report["worker_recovery"]["report_error"] = f"{type(exc).__name__}: {exc}"
         atomic_write_text(
             output / "summary.json",
             json.dumps(clean_json(report), indent=2, allow_nan=False),

@@ -1,4 +1,4 @@
-"""Versioned, read-only access to portable point-contact result bundles."""
+"""Versioned, read-only access to portable contact result bundles."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import re
+import zipfile
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -20,6 +21,7 @@ _MANIFEST_TEMP_NAME = ".manifest.json.tmp"
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _CHECKPOINT_RE = re.compile(r"^state_(\d+)\.npz$")
 _CASE_TYPE = "circular_point_contact"
+_LINE_CASE_TYPE = "classical_line_contact"
 _UNITS = {
     "x_m": "m",
     "y_m": "m",
@@ -95,6 +97,13 @@ def _read_case_configuration(root: Path, report: Mapping[str, Any]) -> dict[str,
         raise ValueError("result is missing its case configuration")
     if case_path.is_file() and _load_json(case_path, "case.json") != case:
         raise ValueError("case.json does not match the saved run report")
+    if case.get("type") == _LINE_CASE_TYPE:
+        if (
+            type(case.get("nx")) is not int or case["nx"] < 5
+            or any(key in case for key in ("ny", "load_n", "force_n"))
+        ):
+            raise ValueError("line case configuration must declare nx >= 5 and no point inputs")
+        return case
     nx, ny = case.get("nx"), case.get("ny")
     if type(nx) is not int or type(ny) is not int or nx < 2 or ny < 2:
         raise ValueError("case configuration must declare integer nx and ny >= 2")
@@ -142,10 +151,11 @@ def _artifact_role(root: Path, path: Path, accepted: bool) -> str:
 
 
 def write_result_manifest(directory: str | Path) -> dict[str, Any]:
-    """Write a portable version-1 manifest for an already-saved application run."""
+    """Write a portable manifest for an already-saved application run."""
     root = Path(directory).resolve(strict=True)
     report = _load_json(root / "summary.json", "summary.json")
     case = _read_case_configuration(root, report)
+    is_line = case.get("type") == _LINE_CASE_TYPE
     if report.get("case") is not None and report["case"] != case:
         raise ValueError("saved report case configuration is inconsistent")
 
@@ -169,15 +179,26 @@ def write_result_manifest(directory: str | Path) -> dict[str, Any]:
         (path for path in root.glob("state_*.npz") if _CHECKPOINT_RE.fullmatch(path.name)),
         key=lambda path: int(_CHECKPOINT_RE.fullmatch(path.name).group(1)),
     )
+    archive_error = None
     if solution_path.is_file():
         selected_path = solution_path
         archive_role = "accepted_root" if accepted else "unqualified_final_state"
+        if is_line and run_status == "interrupted":
+            try:
+                _read_line_fields(selected_path, case["nx"])
+            except (ValueError, EOFError, zipfile.BadZipFile) as exc:
+                archive_error = f"{type(exc).__name__}: {exc}"
+                selected_path = None
+                archive_role = None
     else:
         selected_path = None
         archive_role = None
         for checkpoint in reversed(checkpoints):
             try:
-                _read_fields(checkpoint, case["ny"], case["nx"])
+                if is_line:
+                    _read_line_fields(checkpoint, case["nx"])
+                else:
+                    _read_fields(checkpoint, case["ny"], case["nx"])
             except ValueError:
                 continue
             selected_path = checkpoint
@@ -238,25 +259,34 @@ def write_result_manifest(directory: str | Path) -> dict[str, Any]:
             "role": archive_role,
             "sha256": _sha256_file(selected_path),
         }
-        field_metadata = _inspect_archive_metadata(selected_path, case["ny"], case["nx"])
+        if is_line:
+            field_metadata = _inspect_line_archive_metadata(selected_path, case["nx"])
+        else:
+            field_metadata = _inspect_archive_metadata(selected_path, case["ny"], case["nx"])
 
     manifest = {
         "schema": RESULT_BUNDLE_SCHEMA,
-        "schema_version": RESULT_BUNDLE_VERSION,
-        "case_type": _CASE_TYPE,
+        "schema_version": 2 if is_line else RESULT_BUNDLE_VERSION,
+        "case_type": _LINE_CASE_TYPE if is_line else _CASE_TYPE,
         "run_status": run_status,
         "classification": _classify(run_status, accepted, archive_role),
         "numerically_accepted": accepted,
         "provenance": provenance,
         "case_configuration": case,
-        "grid": {"ny": case["ny"], "nx": case["nx"]},
-        "coordinate_convention": {
+        "grid": {"nx": case["nx"]} if is_line else {"ny": case["ny"], "nx": case["nx"]},
+        "coordinate_convention": ({
+            "array_order": "(nx,)",
+            "x_direction": "mean entrainment (+x)",
+            "x_unit": "m",
+        } if is_line else {
             "array_order": "(ny,nx)",
             "x_direction": "mean entrainment (+x)",
             "x_unit": "m",
             "y_unit": "m",
+        }),
+        "field_units": {
+            key: value for key, value in _UNITS.items() if not (is_line and key == "y_m")
         },
-        "field_units": dict(_UNITS),
         "field_metadata": field_metadata,
         "field_archive": selected_archive,
         "engineering_metrics_source": (
@@ -264,6 +294,8 @@ def write_result_manifest(directory: str | Path) -> dict[str, Any]:
         ),
         "artifacts": artifacts,
     }
+    if archive_error is not None:
+        manifest["field_archive_error"] = archive_error
     manifest_path = root / "manifest.json"
     temporary_path = root / _MANIFEST_TEMP_NAME
     temporary_path.write_text(
@@ -297,14 +329,26 @@ def _inspect_archive_metadata(path: Path, ny: int, nx: int) -> dict[str, Any]:
     return metadata
 
 
+def _inspect_line_archive_metadata(path: Path, nx: int) -> dict[str, Any]:
+    _read_line_fields(path, nx)
+    return {
+        key: {"shape": [nx], "dtype": "float64", "unit": _UNITS[key]}
+        for key in ("x_m", "pressure_pa", "film_m")
+    }
+
+
 def _validate_manifest(manifest: Mapping[str, Any]) -> None:
     if manifest.get("schema") != RESULT_BUNDLE_SCHEMA:
         raise ValueError("unsupported result manifest schema")
     version = manifest.get("schema_version")
-    if type(version) is not int or version != RESULT_BUNDLE_VERSION:
+    if type(version) is not int or version not in (RESULT_BUNDLE_VERSION, 2):
         raise ValueError(f"unsupported result schema version: {version!r}")
-    if manifest.get("case_type") != _CASE_TYPE:
-        raise ValueError(f"unsupported result case type: {manifest.get('case_type')!r}")
+    case_type = manifest.get("case_type")
+    if (version, case_type) not in ((RESULT_BUNDLE_VERSION, _CASE_TYPE), (2, _LINE_CASE_TYPE)):
+        raise ValueError(
+            f"unsupported result schema version or case type: {version!r}, {case_type!r}"
+        )
+    is_line = case_type == _LINE_CASE_TYPE
     required = (
         "run_status",
         "classification",
@@ -349,19 +393,26 @@ def _validate_manifest(manifest: Mapping[str, Any]) -> None:
     if (
         not isinstance(case, dict)
         or type(case.get("nx")) is not int
-        or type(case.get("ny")) is not int
+        or (not is_line and type(case.get("ny")) is not int)
+        or (is_line and (case.get("type") != _LINE_CASE_TYPE or "ny" in case))
     ):
         raise ValueError("manifest case_configuration must declare nx and ny")
-    if grid != {"ny": case["ny"], "nx": case["nx"]}:
+    expected_grid = {"nx": case["nx"]} if is_line else {"ny": case["ny"], "nx": case["nx"]}
+    if grid != expected_grid:
         raise ValueError("manifest grid does not match case_configuration")
-    if manifest["coordinate_convention"] != {
+    expected_coordinates = {
         "array_order": "(ny,nx)",
         "x_direction": "mean entrainment (+x)",
         "x_unit": "m",
         "y_unit": "m",
-    }:
+    }
+    if is_line:
+        expected_coordinates["array_order"] = "(nx,)"
+        del expected_coordinates["y_unit"]
+    if manifest["coordinate_convention"] != expected_coordinates:
         raise ValueError("unsupported or inconsistent coordinate convention")
-    if manifest["field_units"] != _UNITS:
+    expected_units = {k: v for k, v in _UNITS.items() if not (is_line and k == "y_m")}
+    if manifest["field_units"] != expected_units:
         raise ValueError("unsupported or missing field units")
     if not isinstance(manifest["artifacts"], list):
         raise ValueError("manifest artifacts must be a list")
@@ -381,12 +432,17 @@ def _validate_manifest(manifest: Mapping[str, Any]) -> None:
             or not _SHA256_RE.fullmatch(field_archive["sha256"])
         ):
             raise ValueError("manifest field_archive metadata is invalid")
-        for key, shape in (
-            ("x_m", [case["nx"]]),
-            ("y_m", [case["ny"]]),
-            ("pressure_pa", [case["ny"], case["nx"]]),
-            ("film_m", [case["ny"], case["nx"]]),
-        ):
+        shapes = (
+            (("x_m", [case["nx"]]), ("pressure_pa", [case["nx"]]), ("film_m", [case["nx"]]))
+            if is_line
+            else (
+                ("x_m", [case["nx"]]),
+                ("y_m", [case["ny"]]),
+                ("pressure_pa", [case["ny"], case["nx"]]),
+                ("film_m", [case["ny"], case["nx"]]),
+            )
+        )
+        for key, shape in shapes:
             expected_metadata = {"shape": shape, "dtype": "float64", "unit": _UNITS[key]}
             if field_metadata.get(key) != expected_metadata:
                 raise ValueError(f"manifest field metadata is invalid for {key}")
@@ -468,6 +524,52 @@ def _read_fields(
     for array in arrays.values():
         array.setflags(write=False)
     return arrays["x_m"], arrays["y_m"], arrays["pressure_pa"], arrays["film_m"]
+
+
+def _read_line_fields(
+    path: Path, nx: int, field_metadata: Mapping[str, Any] | None = None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    arrays = {}
+    try:
+        with np.load(path, allow_pickle=False) as archive:
+            for key in ("x_m", "pressure_pa", "film_m"):
+                if key not in archive:
+                    raise ValueError(f"field archive is missing required array: {key}")
+                array = np.array(archive[key], copy=True)
+                if array.shape != (nx,) or array.dtype.kind != "f" or array.dtype.itemsize != 8:
+                    raise ValueError(f"{key} must be a float64 array of shape ({nx},)")
+                if not np.all(np.isfinite(array)):
+                    raise ValueError(f"{key} contains non-finite values")
+                if field_metadata is not None and field_metadata.get(key) != {
+                    "shape": [nx], "dtype": "float64", "unit": _UNITS[key]
+                }:
+                    raise ValueError(f"manifest field metadata is invalid for {key}")
+                array.setflags(write=False)
+                arrays[key] = array
+    except OSError as exc:
+        raise ValueError(f"cannot read field archive: {path.name}") from exc
+    if (
+        nx < 5 or np.any(np.diff(arrays["x_m"]) <= 0)
+        or not arrays["x_m"][0] < 0 < arrays["x_m"][-1]
+    ):
+        raise ValueError("line coordinates must ascend, span zero and have at least five points")
+    if np.any(arrays["film_m"] <= 0):
+        raise ValueError("film_m must be strictly positive")
+    return arrays["x_m"], arrays["pressure_pa"], arrays["film_m"]
+
+
+def _derive_line_metrics(x_m: np.ndarray, pressure_pa: np.ndarray, film_m: np.ndarray):
+    peak = int(np.argmax(pressure_pa))
+    minimum = int(np.argmin(film_m))
+    return {
+        "line_load_n_m": float(trapezoid(pressure_pa, x=x_m)),
+        "peak_pressure_pa": float(pressure_pa[peak]),
+        "peak_pressure_coordinate_m": [float(x_m[peak])],
+        "minimum_film_m": float(film_m[minimum]),
+        "minimum_film_coordinate_m": [float(x_m[minimum])],
+        "central_film_m": float(np.interp(0.0, x_m, film_m)),
+        "quadrature": "trapezoidal integration over saved x_m coordinates",
+    }
 
 
 def _derive_engineering_metrics(
@@ -630,13 +732,20 @@ def _load_manifest_result(root: Path, manifest: dict[str, Any]) -> SavedResult:
             )
         if archive_role == "accepted_root" and not accepted:
             raise ValueError("unqualified run cannot claim an accepted-root archive")
-        x, y, pressure, film = _read_fields(
-            verified[archive_name],
-            case["ny"],
-            case["nx"],
-            manifest["field_metadata"],
-        )
-        metrics["field_derived"] = _derive_engineering_metrics(x, y, pressure, film)
+        if manifest["case_type"] == _LINE_CASE_TYPE:
+            x, pressure, film = _read_line_fields(
+                verified[archive_name], case["nx"], manifest["field_metadata"]
+            )
+            if "domain_min_x_m" in case and "domain_max_x_m" in case:
+                expected_x = np.linspace(case["domain_min_x_m"], case["domain_max_x_m"], case["nx"])
+                if not np.array_equal(x, expected_x):
+                    raise ValueError("line coordinates do not match the saved case domain")
+            metrics["field_derived"] = _derive_line_metrics(x, pressure, film)
+        else:
+            x, y, pressure, film = _read_fields(
+                verified[archive_name], case["ny"], case["nx"], manifest["field_metadata"]
+            )
+            metrics["field_derived"] = _derive_engineering_metrics(x, y, pressure, film)
     source_metrics = report.get("engineering_metrics")
     if source_metrics is None:
         source_metrics = report.get("independent_audit")
@@ -664,8 +773,8 @@ def _load_manifest_result(root: Path, manifest: dict[str, Any]) -> SavedResult:
         )
     return SavedResult(
         directory=root,
-        schema_version=RESULT_BUNDLE_VERSION,
-        case_type=_CASE_TYPE,
+        schema_version=manifest["schema_version"],
+        case_type=manifest["case_type"],
         run_status=manifest["run_status"],
         classification=expected_classification,
         qualification_status=qualification,

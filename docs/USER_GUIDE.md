@@ -1,13 +1,13 @@
 # Everyday use: current research prototype
 
-This guide covers the CPU point-contact CLI and the optional desktop interface.
+This guide covers the CPU point-contact CLI and the optional point/line desktop interface.
 Future model choices and the broader release plan are in
 [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md).
 
 Today you put physical inputs in a JSON case file, run one terminal command,
 and open the generated report and plots. Routine cases do not require editing
 Python or supplying a MATLAB file. The current prototype is steady,
-isothermal, circular point contact on CPU. Its physical validation is still
+isothermal, circular point or classical line contact on CPU. Physical validation is still
 incomplete: numerical convergence alone is not an accuracy guarantee.
 
 ## 1. Create your input file
@@ -61,7 +61,7 @@ not proof that boundary effects are negligible. The generated output
 Keep `"donor"` for the documented prototype workflow. `"arithmetic"` is the
 preserved reference. The isolated limited-flux experiments are not selectable
 as a production case. The current parser does not accept GUI/thermal/time/
-line-contact fields from the future plan.
+line-contact fields; line cases use the separate GUI format below.
 
 ## 2. Run the case
 
@@ -220,24 +220,25 @@ workflow.
 
 ## Optional desktop GUI
 
-Install the optional desktop dependency and launch the CPU circular
-point-contact interface:
+Install the optional desktop dependency and launch the CPU interface:
 
 ```powershell
 python -m pip install ".[gui]"
 ehl-gui
 ```
 
-The GUI loads existing point-contact JSON cases, validates edited SI inputs
+Select **Circular point contact** or **Classical line contact**. The GUI
+loads corresponding JSON cases, validates edited SI inputs
 with the shared case model, runs the shared preflight, and starts the
 isolated CPU worker without blocking the interface. It displays progress,
 worker errors and cancellation/interruption status, and can open version-1
-saved-result bundles with `load_results()`. Saved pressure is plotted in GPa,
+point and version-2 line bundles with `load_results()`. Saved pressure is plotted in GPa,
 film thickness in nm, and x/y coordinates in mm, all derived from the stored
 SI fields. The existing summary plot marks peak pressure and minimum film
 locations. Use the Matplotlib toolbar to zoom or pan; moving over either field
 map reports the physical coordinates and nearest grid value. The status panel
-shows field-integrated force and pressure first moments, numerical
+shows field-integrated force and pressure first moments for point contact,
+or line load in N/m for line contact, numerical
 qualification, provenance, artifact integrity and the explicit
 not-physically-validated status.
 
@@ -253,20 +254,51 @@ preflight warning but does not itself block execution. The existing FFT
 workspace guard still applies. These budgets do not guarantee sufficient
 memory, convergence, grid independence or physical validation.
 
-The GUI is intentionally limited to the supported CPU circular point-contact
-workflow. It does not expose finite-roller or GPU modes, run comparison, or
+For the bounded line example, select **Classical line contact**, then load
+[`line_1000n_per_m.json`](../cases/line_1000n_per_m.json), choose a new output
+directory and select **Preflight and run**. Reopen it with **Open saved
+results**. The pressure and film plots show p(x) and h(x), their extrema, and
+the numerical qualification. The load is **N/m**, not a total force in N.
+The point CLI `ehl-run` remains point-only.
+
+The line case requires the following SI JSON fields:
+
+| Fields | Meaning |
+| --- | --- |
+| `type` | Must be `classical_line_contact` |
+| `line_load_n_m`, `radius_m`, `contact_modulus_pa` | Line load [N/m], equivalent cylinder radius [m], contact modulus [Pa] |
+| `viscosity_pa_s`, `density_kg_m3`, `viscosity_index` | Operating viscosity [Pa s], density [kg/m^3], dimensionless Roelands index |
+| `entrainment_m_s` | Positive mean entrainment speed [m/s] |
+| `nx`, `domain_min_x_m`, `domain_max_x_m` | Uniform 1-D grid: 5..4097 nodes, bounds in m spanning zero |
+| `film_scale_m`, `elastic_reference_length_m` | Film scaling length and elastic logarithmic datum [m] |
+| `h0_lower_m`, `h0_upper_m` | Positive increasing load-root film-offset bracket [m] |
+
+Point-contact total force and transverse-grid inputs are rejected for a line
+case; line-load inputs are not point-contact inputs. The Hertz line half-width
+and peak pressure define the length and pressure scales. The standard fluid
+reference constants and other conventions are documented in
+[PHYSICS.md](PHYSICS.md#stationary-load-controlled-line-contact-ehljfo).
+The bracket and finite domain are numerical inputs, not evidence that a
+different case will converge or be spatially accurate.
+Line runs save source hashes and a source snapshot. When the source tree is
+dirty or its Git status is unavailable, the checkout revision is not claimed
+as the exact execution commit and bundle provenance is labeled incomplete.
+
+The GUI is limited to the CPU circular point and classical line workflows.
+It does not expose finite-roller or GPU modes, run comparison, or
 export controls. Versioned bundles are integrity-checked; legacy bundles
 require an explicit confirmation and remain provenance-incomplete. Interrupted
 and rejected bundles retain their status, while tampered bundles are rejected.
 Its end-to-end execution has been tested on Windows 11
-x64 / CPython 3.12.9 with the inexpensive 50 N, 33x33 case. Linux, macOS and
+x64 / CPython 3.12.9 with the 50 N, 33x33 point case and 1,000 N/m,
+65-node line case. Linux, macOS and
 other Python versions are not supported desktop targets. The clean wheel
 install was tested non-editably outside the checkout, and a separate Ubuntu
 offscreen CI job checks the installed GUI/worker path without implying Linux
 desktop support. The optional GUI dependency does not affect CPU-only
 installation; see [INSTALLATION.md](INSTALLATION.md).
 
-The **Convergence** tab displays the existing dimensionless local
+For point contact the **Convergence** tab displays the existing dimensionless local
 and global mass-balance, JFO complementarity and relative-force diagnostics at
 Newton state boundaries, with their current gates. It also shows the composite
 nonlinear L2 at the start of each correction (there is no separate L2 gate),
@@ -280,6 +312,11 @@ during GMRES. Its RHS and current/stale status are displayed; only current
 values are plotted against the unchanged `5e-9` true-residual gate. Newton
 convergence, linear-solve convergence and final independent root acceptance
 are distinct.
+
+For line contact it displays mass maximum, film defect and pressure update
+against the existing coupling thresholds, in event order across load trials.
+GMRES diagnostics do not apply to the line Picard solver. Cancellation is
+checked between coupling iterations, not inside a Reynolds/property solve.
 
 Live GMRES updates and plot redraws are throttled to at most four per second.
 Exact zero values cannot appear on logarithmic axes; missing or invalid

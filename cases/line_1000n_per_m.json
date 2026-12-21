@@ -1,0 +1,17 @@
+{
+  "type": "classical_line_contact",
+  "line_load_n_m": 1000.0,
+  "radius_m": 0.01,
+  "contact_modulus_pa": 113000000000.0,
+  "viscosity_pa_s": 0.04,
+  "density_kg_m3": 850.0,
+  "viscosity_index": 0.671366671110627,
+  "entrainment_m_s": 0.1,
+  "nx": 65,
+  "domain_min_x_m": -0.00021229796598721016,
+  "domain_max_x_m": 0.00021229796598721016,
+  "film_scale_m": 2.5e-07,
+  "elastic_reference_length_m": 0.00021229796598721016,
+  "h0_lower_m": 1e-07,
+  "h0_upper_m": 1e-06
+}

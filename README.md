@@ -6,9 +6,9 @@ research models. It combines lubricant flow, elastic deformation and load
 balance with diagnostics for examining numerical solutions.
 
 **Research software, not a validated engineering design tool.** The proposed
-v0.1.0 CPU research preview has not been released. Its application and GUI
-currently support only circular point contacts; the other geometries and GPU
-paths are separate research capabilities with narrower evidence.
+v0.1.0 CPU research preview has not been released. Its CPU application and
+GUI expose circular point and classical line contact for bounded cases;
+other geometries and GPU paths remain separate research capabilities.
 
 Public interfaces use SI units: length in metres, pressure in pascals and
 force in newtons. A classical line-contact load is in N/m. Two-dimensional
@@ -18,7 +18,7 @@ arrays use `(ny, nx)` and entrainment is in the positive x direction.
 
 - Load-controlled circular point-contact EHL and dry circular/elliptical
   Hertz contact; elliptical geometry is not a general elliptical EHL workflow.
-- Separate classical line-contact and finite profiled-roller research solvers.
+- Classical line-contact and separate finite profiled-roller research solvers.
   Geometry primitives include cylindrical, parabolic, circular, logarithmic
   and tabulated axial profiles. The finite-roller EHL starter uses a specific
   blended parabolic profile; arbitrary profile selection is not exposed by
@@ -29,7 +29,7 @@ arrays use `(ny, nx)` and entrainment is in the positive x direction.
 - Zero-padded FFT half-space elasticity, with NumPy CPU reference operations
   and optional PyTorch/CUDA experiments.
 - Independent numerical audits, saved-state provenance checks, convergence
-  diagnostics and an optional PySide6 point-contact GUI.
+  diagnostics and an optional PySide6 point/line-contact GUI.
 
 ## Current status
 
@@ -37,7 +37,7 @@ arrays use `(ny, nx)` and entrainment is in the positive x direction.
 | --- | --- |
 | Hertz contact, FFT elasticity and discrete Reynolds operators | **Numerically verified** against analytical or independent discrete references for selected cases. |
 | Circular point-contact CPU EHL | **Numerically verified** for selected finite-grid roots; the CLI and GUI expose this path. Grid, domain and operating-range accuracy remain limited. |
-| Line-contact EHL | **Supported by published numerical benchmarks** for selected cases, not by an experimental validation; outlet and minimum-film details remain unresolved. |
+| Line-contact EHL | **Supported by published numerical benchmarks** for selected cases; a small CPU case is qualified through the GUI. Experimental validation and outlet/minimum-film details remain unresolved. |
 | Circular experimental comparison | **Preliminary:** a development comparison with Ciulli et al. film profiles showed discrepancies exceeding estimated digitization uncertainty. Numerical and measurement uncertainties remain open; the reference dataset is not included in the public candidate. |
 | Finite-roller EHL with prescribed tilt | **Numerically verified for selected cases** and refinement studies only, using half-space compliance. Not exposed through the point-contact GUI. |
 | Moment-controlled tilt, finite-body FE compliance and GPU paths | **Experimental:** selected checks and CPU/CUDA parity exist, but broad convergence and physical qualification do not. |
@@ -86,7 +86,8 @@ Launch the optional GUI:
 ehl-gui
 ```
 
-Use **Load case JSON** to choose a circular case, select an output parent and
+Select the contact type and use **Load case JSON** to choose a circular case
+or the [line example](cases/line_1000n_per_m.json), select an output parent and
 choose **Preflight and run**. Use **Open saved results** to inspect a
 compatible bundle; the Results and Convergence tabs show available fields
 and diagnostics.
@@ -130,13 +131,13 @@ converged residual or agreement with a numerical benchmark is not sufficient.
 - Intermediate moment targets can fail to converge; the finite-body FE
   compliance model is an experimental reference, not a qualified replacement
   for half-space elasticity.
-- GPU coverage is case- and environment-specific. The current point-contact
+- GPU coverage is case- and environment-specific. The current point/line
   application is CPU-only, and large grids can require substantial RAM.
 
 ## Roadmap
 
-Broaden parameter and experimental validation; integrate line contact and
-finite rollers into the GUI only after their workflows are qualified; improve
+Broaden parameter and experimental validation; integrate finite rollers into
+the GUI only after their workflows are qualified; improve
 moment-control robustness; assess finite-body elasticity; and develop
 transient and thermal EHL in later milestones.
 

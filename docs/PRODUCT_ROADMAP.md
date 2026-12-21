@@ -33,12 +33,14 @@ validation or product milestones.
 5. Pass the release gate, then merge the release from `develop` into `main`.
 6. Add post-release model extensions on separate tested feature branches.
 
-The v1 baseline is the smooth, fully flooded, steady isothermal circular
+The full-v1 baseline requires the smooth, fully flooded, steady isothermal circular
 point-contact model over a **declared validated parameter range**, with
 pressure-dependent fluid laws, mass-conserving cavitation, elasticity and load
 control. Broader geometry or material coverage requires its own evidence.
-Transient, thermal and line-contact modes are outside V1 in this plan. A GUI
-must not present them as supported V1 options.
+The owner now requires both circular point contact and classical line contact
+in the first public research preview. Their selected finite-grid numerical
+evidence is not a validated operating range. Transient and thermal modes remain
+outside the preview.
 
 Milestones use completion gates rather than promised calendar dates. The
 remaining numerical robustness/accuracy work determines when the core is
@@ -135,11 +137,14 @@ numerical acceptance or rejection, and independent CPU audit. The accepted
 `accepted` means numerical root acceptance only; physical validation remains
 explicitly incomplete in the report.
 
-This is not completion of R2. Existing flat case JSON and on-disk reports
+The CPU application and GUI additionally support a bounded classical line
+case through a separate typed SI configuration and version-2 1-D result
+bundle; the point CLI retains its existing interface. The locally qualified
+65-node case and remaining limits are recorded in [ROADMAP.md](ROADMAP.md).
+This is not completion of R2. Existing flat point-case JSON and on-disk reports
 remain in their legacy formats; `schema_version=1` is currently present on
-the preflight and result models only. This service is point-contact CPU-only:
-finite-roller preflight, execution, qualification and postprocessing remain
-separate.
+the in-process preflight and result models. Finite-roller preflight,
+execution, qualification and postprocessing remain separate.
 
 `ehl_solver.application_worker.ApplicationWorker` wraps this service in a
 spawned process and emits typed progress, completion, cancellation and error
@@ -159,11 +164,11 @@ postprocessing had not completed.
 The existing `ehl-run` CLI remains synchronous for compatibility; new
 frontends can use the worker API.
 
-Worker isolation and cancellation are qualified only for the tested small CPU
-point-contact workflow. Cancellation is not polled inside a linear/Krylov
-solve, so it may wait until the current Newton state boundary or the fallback
-deadline. A minimal GUI now uses this worker path for circular CPU cases;
-finite-roller GUI execution and schema migration remain unimplemented.
+Worker isolation and cancellation have bounded local checks for the small CPU
+point and line workflows. Point cancellation is not polled inside a Krylov
+solve; line cancellation is polled between coupling iterations, not inside a
+Reynolds/property solve. The forced-stop fallback remains available.
+Finite-roller GUI execution remains unimplemented.
 
 New circular point-contact runs now write a version-1 `manifest.json` with
 relative artifact paths, SHA-256 digests, artifact roles, `(ny,nx)` grid and
@@ -178,8 +183,8 @@ validation.
 Legacy circular result folders require the explicit
 `compatibility="legacy"` option. Their stored status is preserved but the
 reader classifies them as `legacy_provenance_incomplete`; checkpoint archives
-without historical digests are exposed as unhashed. The version-1 reader is
-limited to circular point-contact field archives. Existing finite-roller
+without historical digests are exposed as unhashed. The version-1 reader handles circular point-contact field archives;
+version 2 handles 1-D line fields. Existing finite-roller
 state-vector qualification bundles and their engineering summaries retain
 their separate format and are not reinterpreted as portable field bundles.
 
@@ -190,8 +195,8 @@ evaluation GUI, including visualization and live diagnostics. This is
 acceptance of the tested workflow, not R3 completion or physical validation.
 
 A minimal PySide6 desktop interface is implemented behind the optional
-`gui` package extra and `ehl-gui` entry point. It is intentionally limited to
-the circular point-contact CPU path and reuses the shared application service,
+`gui` package extra and `ehl-gui` entry point. It exposes the circular point
+and classical line CPU paths and reuses the shared application service,
 preflight, spawned worker, cancellation, and version-1 results reader. It
 loads supported JSON cases, edits validated SI fields, chooses a new run
 directory, shows structured progress/errors and numerical/provenance status,

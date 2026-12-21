@@ -2,11 +2,12 @@ import hashlib
 import json
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from ehl_solver.application import ApplicationProgress
+from ehl_solver.application import ApplicationProgress, ApplicationRunRequest
 from ehl_solver.application_worker import ApplicationWorkerError, ApplicationWorkerEvent
 from ehl_solver.gui import (
     GuiDependencyError,
@@ -751,6 +752,66 @@ def test_gui_runs_the_qualified_small_cpu_case_and_opens_its_bundle(tmp_path, mo
         assert any(r["stage"] == "gmres_true_residual" for r in window._solver_events)
         window._refresh_diagnostics()
         assert window.diagnostic_axes.get_yscale() == "log"
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_gui_runs_and_reopens_a_qualified_small_line_case(tmp_path, monkeypatch):
+    app, qt = _qt_app(monkeypatch)
+    window = create_main_window(qt=qt)
+    output = tmp_path / "line-cpu-run"
+    case_path = Path(__file__).parents[1] / "cases" / "line_1000n_per_m.json"
+    monkeypatch.setattr(
+        qt[1].QFileDialog, "getOpenFileName", lambda *args: (str(case_path), "JSON case (*.json)")
+    )
+    window._choose_case()
+    assert window.contact_combo.currentData() == "classical_line_contact"
+    window.output_edit.setText(str(output))
+    try:
+        window._start_run()
+        _wait_for_window_worker(window, app, timeout=120.0)
+
+        assert window._result is not None, window.status_label.text()
+        result = window.workflow.open_results(output)
+        assert result.schema_version == 2
+        assert result.case_type == "classical_line_contact"
+        assert result.classification == "accepted_root"
+        assert result.qualification_status == "numerically_accepted"
+        assert result.report["independent_audit"]["numerically_accepted"]
+        runtime = result.report["runtime"]
+        assert runtime["source_worktree_status"] in {"clean", "dirty", "unavailable"}
+        if runtime["source_worktree_status"] != "clean":
+            assert result.provenance_status == "incomplete"
+            assert result.provenance["execution_commit"] is None
+        assert result.report["nondimensionalization"]["length_m"] > 0
+        assert result.diagnostic_history_status == "complete"
+        assert any(record["stage"] == "line_coupling_iteration"
+                   for record in result.diagnostic_history)
+        from ehl_solver.application_worker import _validated_saved_root
+        from ehl_solver.line_application import audit_line_solution, audit_saved_line_solution
+
+        assert audit_saved_line_solution(window._line_case, output / "solution.npz")[
+            "numerically_accepted"
+        ]
+        recovered, recovery_error = _validated_saved_root(
+            ApplicationRunRequest(window._line_case, output, maximum_iterations=100)
+        )
+        assert recovery_error is None
+        assert recovered[2]["numerically_accepted"]
+        with np.load(output / "solution.npz", allow_pickle=False) as archive:
+            altered = audit_line_solution(
+                window._line_case, archive["pressure_pa"], archive["theta"],
+                archive["film_m"] * 1.01, archive["displacement_m"], float(archive["offset_m"]),
+            )
+        assert not altered["numerically_accepted"]
+        window._display_result(result)
+        assert window._pressure_axes.get_ylabel() == "Pressure [GPa]"
+        assert window._film_axes.get_ylabel() == "Film thickness [nm]"
+        assert "Integrated line load:" in window.result_status.toPlainText()
+        assert "Physical validation: not established" in window.result_status.toPlainText()
+        window._refresh_diagnostics()
+        assert "Line Picard" in window.gmres_axes.texts[0].get_text()
     finally:
         window.close()
         app.processEvents()

@@ -94,6 +94,56 @@ def test_manifested_archive_tampering_is_rejected(tmp_path):
         load_results(output)
 
 
+def test_line_checkpoint_round_trip_preserves_one_dimensional_fields(tmp_path):
+    output = tmp_path / "line"
+    output.mkdir()
+    case = {"type": "classical_line_contact", "nx": 5, "line_load_n_m": 2.0}
+    x = np.linspace(-1, 1, 5)
+    pressure = np.array([0.0, 1.0, 2.0, 1.0, 0.0])
+    film = np.array([3.0, 2.0, 1.0, 2.0, 3.0])
+    np.savez_compressed(output / "state_001.npz", x_m=x, pressure_pa=pressure, film_m=film)
+    (output / "case.json").write_text(json.dumps(case), encoding="utf-8")
+    (output / "summary.json").write_text(
+        json.dumps({"status": "interrupted", "case": case}), encoding="utf-8"
+    )
+    manifest = write_result_manifest(output)
+
+    result = load_results(output)
+
+    assert manifest["schema_version"] == 2
+    assert result.case_type == "classical_line_contact"
+    assert result.classification == "interrupted_run"
+    assert result.qualification_status == "not_accepted"
+    assert result.y_m is None
+    np.testing.assert_array_equal(result.pressure_pa, pressure)
+    assert not result.pressure_pa.flags.writeable
+    metrics = result.engineering_metrics["field_derived"]
+    assert metrics["line_load_n_m"] == 2.0
+    assert metrics["minimum_film_coordinate_m"] == [0.0]
+    with (output / "state_001.npz").open("ab") as stream:
+        stream.write(b"tamper")
+    with pytest.raises(ValueError, match="checksum or size mismatch"):
+        load_results(output)
+
+
+def test_interrupted_line_bundle_reports_an_incomplete_solution_archive(tmp_path):
+    output = tmp_path / "line-interrupted"
+    output.mkdir()
+    case = {"type": "classical_line_contact", "nx": 5, "line_load_n_m": 2.0}
+    (output / "summary.json").write_text(
+        json.dumps({"status": "interrupted", "case": case}), encoding="utf-8"
+    )
+    (output / "solution.npz").write_bytes(b"partial archive")
+
+    manifest = write_result_manifest(output)
+    result = load_results(output)
+
+    assert manifest["field_archive_error"]
+    assert result.classification == "interrupted_run"
+    assert result.pressure_pa is None
+    assert (output / "solution.npz").read_bytes() == b"partial archive"
+
+
 @pytest.mark.parametrize(
     ("status", "tail", "expected"),
     [

@@ -1,8 +1,9 @@
-"""Minimal optional Qt desktop frontend for the CPU point-contact workflow."""
+"""Optional Qt desktop frontend for the CPU contact workflows."""
 
 from __future__ import annotations
 
 import importlib
+import json
 import math
 import sys
 from collections import deque
@@ -22,6 +23,9 @@ from ehl_solver.application_worker import (
     ApplicationWorkerError,
     ApplicationWorkerEvent,
 )
+from ehl_solver.constitutive import roelands_index_from_ambient_slope
+from ehl_solver.hertz import line_contact_hertz
+from ehl_solver.line_application_case import LineApplicationCase, line_application_case_from_config
 from ehl_solver.property_load_newton import FORCE_RELATIVE_GATE
 from ehl_solver.property_reynolds import JFO_COMPLEMENTARITY_GATE, MASS_BALANCE_GATE
 from ehl_solver.prototype import (
@@ -47,6 +51,35 @@ _CASE_FIELDS = (
     ("domain_half_width_y_m", "y half-domain [m]", float),
 )
 _ADVANCED_FIELDS = (("maximum_physical_nodes", "Maximum grid nodes", int),)
+_LINE_FIELDS = (
+    ("line_load_n_m", "Line load [N/m]", float),
+    ("radius_m", "Equivalent cylinder radius [m]", float),
+    ("contact_modulus_pa", "Contact modulus [Pa]", float),
+    ("viscosity_pa_s", "Ambient viscosity [Pa s]", float),
+    ("density_kg_m3", "Density [kg/m^3]", float),
+    ("viscosity_index", "Roelands viscosity index [-]", float),
+    ("entrainment_m_s", "Mean entrainment [+x, m/s]", float),
+    ("nx", "Grid nodes nx", int),
+    ("domain_min_x_m", "x minimum [m]", float),
+    ("domain_max_x_m", "x maximum [m]", float),
+    ("film_scale_m", "Film scale [m]", float),
+    ("elastic_reference_length_m", "Elastic reference length [m]", float),
+    ("h0_lower_m", "Lower film-offset bracket [m]", float),
+    ("h0_upper_m", "Upper film-offset bracket [m]", float),
+)
+
+
+def _default_line_case():
+    hertz = line_contact_hertz(1000.0, 0.01, 113e9, 1.0)
+    width = 20 * hertz.half_width_m
+    return LineApplicationCase(
+        line_load_n_m=1000.0, radius_m=0.01, contact_modulus_pa=113e9,
+        viscosity_pa_s=0.04, density_kg_m3=850.0,
+        viscosity_index=roelands_index_from_ambient_slope(2.21e-8, 0.04),
+        entrainment_m_s=0.1, nx=65, domain_min_x_m=-width, domain_max_x_m=width,
+        film_scale_m=0.25e-6, elastic_reference_length_m=width,
+        h0_lower_m=0.1e-6, h0_upper_m=1e-6,
+    )
 
 
 class GuiDependencyError(RuntimeError):
@@ -123,13 +156,16 @@ class GuiWorkflow:
         self._result_loader = result_loader
         self.worker = None
 
-    def start_case(self, case: PointContactCase, output_directory: str | Path):
+    def start_case(
+        self, case: PointContactCase | LineApplicationCase, output_directory: str | Path
+    ):
         if self.worker is not None and self.worker.is_alive:
             raise RuntimeError("an application worker is already running")
         request = ApplicationRunRequest(
             case=case,
             output_directory=Path(output_directory).expanduser().resolve(),
             plots=False,
+            maximum_iterations=100 if isinstance(case, LineApplicationCase) else 30,
         )
         preflight = preflight_run(request)
         if not preflight.ready:
@@ -169,6 +205,14 @@ def describe_worker_event(event: ApplicationWorkerEvent) -> str:
         if progress.phase == "solver_diagnostic" and progress.diagnostic is not None:
             data = progress.diagnostic
             stage = str(data.get("stage", "unavailable"))
+            if data.get("solver") == "line_picard" and stage != "line_coupling_iteration":
+                return f"Line solver: {stage}"
+            if stage == "line_coupling_iteration":
+                return (
+                    f"Line coupling {data.get('coupling_iteration', 'unavailable')} "
+                    f"| compliance {data.get('compliance_factor', 'unavailable')} "
+                    f"| mass {data.get('mass_maximum', 'unavailable')}"
+                )
             if stage in {"line_search_trial", "line_search_revision", "line_search_selection"}:
                 return (
                     f"{stage}: alpha={data.get('alpha', 'unavailable')}, "
@@ -286,17 +330,18 @@ def describe_solver_diagnostic(data):
 
 def describe_saved_result(result: SavedResult) -> str:
     schema = "legacy" if result.schema_version is None else str(result.schema_version)
-    return "\n".join(
-        (
-            f"Bundle schema: {schema}",
-            f"Run status: {result.run_status}",
-            f"Classification: {result.classification}",
-            f"Numerical qualification: {result.qualification_status}",
-            f"Provenance: {result.provenance_status}",
-            f"Artifact integrity: {result.integrity_status}",
-            "Physical validation: not established",
-        )
-    )
+    lines = [
+        f"Bundle schema: {schema}",
+        f"Run status: {result.run_status}",
+        f"Classification: {result.classification}",
+        f"Numerical qualification: {result.qualification_status}",
+        f"Provenance: {result.provenance_status}",
+        f"Artifact integrity: {result.integrity_status}",
+        "Physical validation: not established",
+    ]
+    if result.manifest is not None and result.manifest.get("field_archive_error"):
+        lines.append(f"Field archive unavailable: {result.manifest['field_archive_error']}")
+    return "\n".join(lines)
 
 
 def describe_field_metrics(result: SavedResult) -> str:
@@ -308,10 +353,21 @@ def describe_field_metrics(result: SavedResult) -> str:
         return "unavailable" if value is None else f"{float(value):.6g} {unit}"
 
     def format_coordinate(value):
+        if isinstance(value, (list, tuple)) and len(value) == 1:
+            return f"{float(value[0]):.6g} m"
         if not isinstance(value, (list, tuple)) or len(value) != 2:
             return "unavailable"
         return f"({float(value[0]):.6g}, {float(value[1]):.6g}) m"
 
+    if result.case_type == "classical_line_contact":
+        return "\n".join((
+            "Field-derived line-contact metrics:",
+            f"Integrated line load: {format_value(metrics.get('line_load_n_m'), 'N/m')}",
+            f"Peak pressure: {format_value(metrics.get('peak_pressure_pa'), 'Pa')} "
+            f"at {format_coordinate(metrics.get('peak_pressure_coordinate_m'))}",
+            f"Minimum film: {format_value(metrics.get('minimum_film_m'), 'm')} "
+            f"at {format_coordinate(metrics.get('minimum_film_coordinate_m'))}",
+        ))
     return "\n".join(
         (
             "Field-derived engineering metrics (nested trapezoidal integration):",
@@ -382,6 +438,7 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             self.workflow = workflow or GuiWorkflow()
             self.settings = settings if settings is not None else _gui_settings(QtCore)
             self._base_case = PointContactCase()
+            self._line_case = _default_line_case()
             self._poller = None
             self._result: SavedResult | None = None
             self._terminal_event_received = False
@@ -394,7 +451,7 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             self._solver_events = deque(maxlen=20000)
             self._solver_event_status = "unavailable"
             self._diagnostics_dirty = False
-            self.setWindowTitle("EHL Solver - CPU Point Contact")
+            self.setWindowTitle("EHL Solver - CPU Contacts")
             self.resize(1100, 800)
             self._build_ui()
             self._diagnostics_timer = QtCore.QTimer(self)
@@ -402,6 +459,7 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             self._diagnostics_timer.timeout.connect(self._refresh_diagnostics)
             self._diagnostics_timer.start()
             self._populate_case(self._base_case)
+            self._populate_line_case(self._line_case)
             self.case_edits["maximum_physical_nodes"].setText(
                 str(self.settings.value("maximum_physical_nodes", DEFAULT_MAXIMUM_PHYSICAL_NODES))
             )
@@ -409,7 +467,15 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
         def _build_ui(self):
             central = QtWidgets.QWidget(self)
             root_layout = QtWidgets.QVBoxLayout(central)
+            type_row = QtWidgets.QHBoxLayout()
+            self.contact_combo = QtWidgets.QComboBox()
+            self.contact_combo.addItem("Circular point contact", "circular_point_contact")
+            self.contact_combo.addItem("Classical line contact", "classical_line_contact")
+            type_row.addWidget(QtWidgets.QLabel("Contact type"))
+            type_row.addWidget(self.contact_combo)
+            root_layout.addLayout(type_row)
             case_group = QtWidgets.QGroupBox("Circular point-contact case (SI units)")
+            self.point_group = case_group
             case_layout = QtWidgets.QGridLayout(case_group)
             self.case_edits = {}
             for index, field in enumerate(_CASE_FIELDS):
@@ -426,8 +492,22 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             self.load_case_button.clicked.connect(self._choose_case)
             case_layout.addWidget(self.load_case_button, 4, 2, 1, 2)
             root_layout.addWidget(case_group)
+            self.line_group = QtWidgets.QGroupBox("Classical line-contact case (SI units)")
+            line_layout = QtWidgets.QGridLayout(self.line_group)
+            self.line_edits = {}
+            for index, (key, label, _) in enumerate(_LINE_FIELDS):
+                edit = QtWidgets.QLineEdit()
+                self.line_edits[key] = edit
+                line_layout.addWidget(QtWidgets.QLabel(label), index // 3, (index % 3) * 2)
+                line_layout.addWidget(edit, index // 3, (index % 3) * 2 + 1)
+            self.load_line_case_button = QtWidgets.QPushButton("Load case JSON")
+            self.load_line_case_button.clicked.connect(self._choose_case)
+            line_layout.addWidget(self.load_line_case_button, 4, 4, 1, 2)
+            root_layout.addWidget(self.line_group)
+            self.line_group.hide()
 
             advanced_group = QtWidgets.QGroupBox("Advanced settings")
+            self.point_advanced_group = advanced_group
             advanced_layout = QtWidgets.QHBoxLayout(advanced_group)
             limit_edit = QtWidgets.QLineEdit()
             self.case_edits["maximum_physical_nodes"] = limit_edit
@@ -440,6 +520,7 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             self.grid_nodes_label = QtWidgets.QLabel()
             advanced_layout.addWidget(self.grid_nodes_label, 1)
             root_layout.addWidget(advanced_group)
+            self.contact_combo.currentIndexChanged.connect(self._change_contact_type)
             for key in ("ny", "nx", "maximum_physical_nodes"):
                 self.case_edits[key].textChanged.connect(self._update_grid_nodes)
             limit_edit.editingFinished.connect(self._save_node_limit)
@@ -467,7 +548,7 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             buttons.addWidget(self.open_result_button)
             root_layout.addLayout(buttons)
 
-            self.status_label = QtWidgets.QLabel("Ready. CPU circular point contact only.")
+            self.status_label = QtWidgets.QLabel("Ready. Select a CPU contact type.")
             root_layout.addWidget(self.status_label)
             self.progress_bar = QtWidgets.QProgressBar()
             self.progress_bar.setRange(0, 100)
@@ -519,6 +600,35 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             self._diagnostics_dirty = False
             axes = self.diagnostic_axes
             axes.clear()
+            line_events = [r for r in self._solver_events
+                           if r.get("stage") == "line_coupling_iteration"]
+            if line_events:
+                for label, field in (
+                    ("Mass maximum", "mass_maximum"),
+                    ("Film defect", "film_defect_scaled"),
+                    ("Pressure update", "pressure_update_relative"),
+                ):
+                    points = [
+                        (r["sequence"], r[field]) for r in line_events
+                        if isinstance(r.get(field), (int, float))
+                        and math.isfinite(r[field]) and r[field] > 0
+                    ]
+                    if points:
+                        axes.semilogy(
+                            [p[0] for p in points], [p[1] for p in points], label=label
+                        )
+                axes.axhline(1e-8, color="grey", linestyle="--", label="Coupling gates 1e-8")
+                axes.set_xlabel("Diagnostic event sequence (all load trials)")
+                axes.set_ylabel("Dimensionless diagnostic")
+                axes.legend(fontsize="small")
+                self.gmres_axes.clear()
+                self.gmres_axes.text(
+                    0.5, 0.5, "Line Picard solver: GMRES diagnostics not applicable",
+                    ha="center", va="center", transform=self.gmres_axes.transAxes,
+                )
+                self.diagnostic_figure.tight_layout()
+                self.diagnostic_canvas.draw_idle()
+                return
             for label in ("local mass", "global mass", "JFO complementarity", "relative force"):
                 points = [
                     (iteration, values[label])
@@ -593,6 +703,18 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             value = int(self.case_edits["maximum_physical_nodes"].text().strip())
             return PointContactCase(maximum_physical_nodes=value).maximum_physical_nodes
 
+        def _change_contact_type(self):
+            is_line = self.contact_combo.currentData() == "classical_line_contact"
+            self.point_group.setVisible(not is_line)
+            self.point_advanced_group.setVisible(not is_line)
+            self.line_group.setVisible(is_line)
+
+        def _populate_line_case(self, case):
+            self._line_case = case
+            values = asdict(case)
+            for key, _, _ in _LINE_FIELDS:
+                self.line_edits[key].setText(str(values[key]))
+
         def _save_node_limit(self):
             try:
                 value = self._node_limit()
@@ -624,6 +746,13 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             self.transport_combo.setCurrentText(case.transport)
 
         def _read_case(self):
+            if self.contact_combo.currentData() == "classical_line_contact":
+                values = {
+                    key: converter(self.line_edits[key].text().strip())
+                    for key, _, converter in _LINE_FIELDS
+                }
+                self._line_case = LineApplicationCase(**values)
+                return self._line_case
             values = {key: edit.text() for key, edit in self.case_edits.items()}
             case = build_point_case(values, self._base_case)
             case = PointContactCase(
@@ -639,8 +768,15 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             if not path:
                 return
             try:
-                case = load_point_case(path, maximum_physical_nodes=self._node_limit())
-                self._populate_case(case)
+                values = json.loads(Path(path).read_text(encoding="utf-8"))
+                if isinstance(values, dict) and values.get("type") == "classical_line_contact":
+                    case = line_application_case_from_config(values)
+                    self._populate_line_case(case)
+                    self.contact_combo.setCurrentIndex(1)
+                else:
+                    case = load_point_case(path, maximum_physical_nodes=self._node_limit())
+                    self._populate_case(case)
+                    self.contact_combo.setCurrentIndex(0)
                 self.status_label.setText(f"Loaded case: {Path(path).name}")
             except Exception as exc:
                 self._show_error(f"Invalid case: {exc}")
@@ -660,7 +796,7 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
         def _start_run(self):
             try:
                 case = self._read_case()
-                if not self._save_node_limit():
+                if isinstance(case, PointContactCase) and not self._save_node_limit():
                     raise ValueError("Unable to persist maximum grid nodes in GUI settings.")
                 output = self.output_edit.text().strip()
                 if not output:
@@ -715,6 +851,12 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
                 self._solver_event_status = "live windowed; complete journal saved"
             self._solver_events.append(data)
             self._diagnostics_dirty = True
+            if data.get("solver") == "line_picard":
+                self.diagnostic_status.setText(
+                    f"Line solver: {data.get('stage')}; "
+                    f"Diagnostic history: {self._solver_event_status}."
+                )
+                return
             self.diagnostic_status.setText(
                 f"{describe_solver_diagnostic(data)} | {self._solver_event_status}. "
                 "Only current independently checked true residuals are plotted."
@@ -866,6 +1008,12 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
                     +
                     f"Zero values are omitted from logarithmic plots.{latest}"
                 )
+                if result.case_type == "classical_line_contact":
+                    self.diagnostic_status.setText(
+                        f"Line coupling diagnostics: {result.diagnostic_history_status} "
+                        f"({len(self._solver_events)} displayed records). "
+                        "GMRES diagnostics are not applicable."
+                    )
             except ValueError as exc:
                 self._diagnostic_samples = []
                 self.diagnostic_status.setText(f"Invalid saved diagnostics: {exc}")
@@ -877,15 +1025,46 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             )
             if (
                 result.x_m is None
-                or result.y_m is None
                 or result.pressure_pa is None
                 or result.film_m is None
+                or (result.case_type != "classical_line_contact" and result.y_m is None)
             ):
                 self._clear_visualization(
                     "No field arrays are available in this result bundle."
                 )
                 return
             self._clear_visualization()
+            if result.case_type == "classical_line_contact":
+                figure = Figure(figsize=(10, 7))
+                pressure_axes, film_axes = figure.subplots(2, 1, sharex=True)
+                x = result.x_m * 1e3
+                pressure = result.pressure_pa * 1e-9
+                film = result.film_m * 1e9
+                pressure_axes.plot(x, pressure)
+                peak = int(np.argmax(pressure))
+                pressure_axes.plot(x[peak], pressure[peak], "ro", label="Maximum pressure")
+                pressure_axes.set_ylabel("Pressure [GPa]")
+                pressure_axes.legend()
+                film_axes.plot(x, film)
+                minimum = int(np.argmin(film))
+                film_axes.plot(x[minimum], film[minimum], "ro", label="Minimum film")
+                film_axes.set_xlabel("x [mm] (entrainment +x)")
+                film_axes.set_ylabel("Film thickness [nm]")
+                film_axes.legend()
+                figure.suptitle(f"Line contact: {result.qualification_status}")
+                figure.tight_layout()
+                self._figure = figure
+                self._plot_canvas = FigureCanvasQTAgg(figure)
+                self._plot_canvas.setParent(self)
+                self._plot_toolbar = NavigationToolbar2QT(self._plot_canvas, self)
+                self.plot_layout.insertWidget(0, self._plot_toolbar)
+                self.plot_layout.insertWidget(1, self._plot_canvas, 1)
+                self.plot_placeholder.hide()
+                self._pressure_axes = pressure_axes
+                self._film_axes = film_axes
+                self._plot_canvas.mpl_connect("motion_notify_event", self._inspect_plot_coordinate)
+                self._plot_canvas.draw_idle()
+                return
             report_audit = result.report.get("independent_audit")
             try:
                 figure, _, _ = plot_run_summary(
@@ -960,15 +1139,25 @@ def create_main_window(*, workflow: GuiWorkflow | None = None, qt=None, settings
             if (
                 result is None
                 or result.x_m is None
-                or result.y_m is None
                 or result.pressure_pa is None
                 or result.film_m is None
                 or event.inaxes not in (self._pressure_axes, self._film_axes)
                 or event.xdata is None
-                or event.ydata is None
             ):
                 return
             x_mm = result.x_m * 1e3
+            if result.case_type == "classical_line_contact":
+                column = int(np.argmin(np.abs(x_mm - event.xdata)))
+                if event.inaxes is self._pressure_axes:
+                    label = f"p={result.pressure_pa[column] * 1e-9:.6g} GPa"
+                else:
+                    label = f"h={result.film_m[column] * 1e9:.6g} nm"
+                self.coordinate_label.setText(
+                    f"x={event.xdata:.6g} mm; nearest node {x_mm[column]:.6g} mm, {label}"
+                )
+                return
+            if result.y_m is None or event.ydata is None:
+                return
             y_mm = result.y_m * 1e3
             column = int(np.argmin(np.abs(x_mm - event.xdata)))
             row = int(np.argmin(np.abs(y_mm - event.ydata)))

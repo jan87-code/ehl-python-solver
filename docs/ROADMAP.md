@@ -8,6 +8,101 @@ in the first public research release. Transient and thermal modes remain
 future work. See [V1_RELEASE_READINESS.md](V1_RELEASE_READINESS.md) for the
 separate full-V1 assessment.
 
+### Bounded CPU/CUDA point performance characterization
+
+The existing 50 N donor case was run from the same Hertz initializer at
+33x33 and 65x65, with the original nonlinear, Krylov and independent CPU
+audit gates. All eight CPU/CUDA cold/warm runs were accepted. No kernel,
+physics, tolerance or acceptance change was made. This is a finite-grid
+performance observation, not physical validation or a grid-convergence claim.
+
+The source-checkout benchmark uses separate processes for each grid/backend,
+then executes a second run in each process. Cold means a new process, **not**
+a cold OS driver/device; warm reuses that process's initialized libraries and
+CUDA context but recreates the application solver and its output. Each row
+below is one observation, not a statistical distribution. Windows 11,
+CPython 3.12.9, NumPy 2.5.4, SciPy 1.18.1, PyTorch 2.11.0+cu128, CUDA 12.8,
+driver 597.34, RTX A2000 Laptop GPU (4 GiB), Intel Family 6 Model 141 and
+single-threaded OpenBLAS/OMP were used. At the 65x65 preflight, approximately
+23 GiB host RAM and 3.3 GiB GPU memory were free; the GPU FFT plus GMRES
+estimate was 13,292,880 bytes, not a complete working-set guarantee.
+
+| Grid | Backend | Cold application [s] | Warm application [s] | Launch to cold completion [s] | Host peak cold/warm [MiB] | GPU peak allocated/reserved [MiB] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 33x33 | CPU | 2.910 | 2.612 | 5.625 | 194.6 / 210.2 | n/a |
+| 33x33 | CUDA | 6.889 | 3.562 | 9.344 | 1208.5 / 1232.0 | 9.81 / 22 |
+| 65x65 | CPU | 5.678 | 5.490 | 8.203 | 176.9 / 221.9 | n/a |
+| 65x65 | CUDA | 10.906 | 8.360 | 13.860 | 1239.6 / 1347.7 | 14.77 / 24 |
+
+These are instrumented application timings, including report/figure creation
+and data transfers but not GUI/worker startup. Launch-to-cold includes the
+child process and imports. Host RSS is sampled every 50 ms and can miss
+short-lived peaks; GPU values are PyTorch process allocator peaks, not total
+GPU usage. The warm GPU peak statistics were reset before each warm run.
+Warm process memory can include libraries and allocations retained after the
+cold run. The previously recorded GUI timings measure a different boundary.
+
+Representative **warm** phase times in seconds are below. Wall-time phases
+are inclusive and overlap: GMRES includes JVPs and preconditioning; residuals
+include elasticity; FFT event times can occur inside JVPs. They must not be
+summed. CUDA event profiling and memory sampling add overhead. CPU donor-flux
+figures cover the application donor operators, not every CPU reference
+evaluation in the hybrid path. Allocation work is included in initialization
+and state/transfer timings; exclusive allocator time is not measured.
+
+| Phase | 33 CPU | 33 CUDA | 65 CPU | 65 CUDA |
+| --- | ---: | ---: | ---: | ---: |
+| CPU cached FFT elasticity, inclusive wall | 0.229 | 0.056 | 1.217 | 0.336 |
+| CUDA FFT elasticity, GPU events | n/a | 0.076 | n/a | 0.370 |
+| Application CPU JFO residual, inclusive wall | 0.016 | 0.016 | 0.066 | 0.076 |
+| CUDA JFO residual, synchronized wall | n/a | 0.051 | n/a | 0.110 |
+| CPU donor flux / donor flux JVP | 0.006 / 0.111 | 0.006 / 0.006 | 0.020 / 0.362 | 0.022 / 0.020 |
+| CPU SuperLU factorization | 0.029 | 0.026 | 0.225 | 0.275 |
+| CPU / CUDA GMRES wall | 0.471 | 1.216 | 2.202 | 4.555 |
+| CUDA JVP, synchronized wall | n/a | 0.899 | n/a | 2.821 |
+| CUDA transfers, measured subtotal | n/a | 0.047 | n/a | 0.404 |
+| Independent final CPU audit | 0.006 | 0.006 | 0.069 | 0.069 |
+
+CUDA/PyTorch preflight and initialization took 2.698 s and 2.941 s in the
+two cold processes, versus 0.0005 s and 0.0010 s warm. Initializing the
+device operator took another 0.077/0.079 s cold and 0.004/0.010 s warm.
+Those quantities overlap other process/application timings. At 33 and 65,
+the CPU/CUDA relative L2 differences were `1.01e-15` / `1.52e-15` for
+pressure, `4.08e-17` / `2.77e-17` for film, and `1.02e-16` / `6.75e-17`
+for film content; cold and warm results agreed. Both CPU audits accepted
+every case under the existing gates.
+
+No crossover was observed at these two sizes. Initialization dominates much
+of the cold CUDA penalty; the largest measured warm CUDA subphase is GMRES,
+including JVPs. The JVP wall time substantially exceeds its FFT event
+subtotal, but also contains non-FFT device work, Python/dispatch and
+synchronization: the present measurements do not separate these causes.
+Investigating JVP dispatch/synchronization and initialization reuse is the
+most promising next profiling target, not a demonstrated optimization.
+
+Reproduce on a suitable NVIDIA system, with a new output directory outside
+the repository:
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = "1"
+$env:OMP_NUM_THREADS = "1"
+python -m examples.benchmark_point_application --output C:\temp\ehl-point-perf-new
+```
+
+The script limits grids to 33 and 65, requires 4 GiB available host RAM,
+checks the existing backend resource preflight, and times out each child after
+180 s. It does not impose a hard process-memory cap, and preflight cannot
+guarantee sufficient device memory. It stops rather than comparing rejected
+or unaudited roots; field parity uses a `5e-7` relative L2 comparison bound.
+Results are not committed. Separate preflight and authorization are required
+before any 257x257 or larger investigation.
+
+Verification: the full regression run passed 1,228 tests with one skip and
+11 warnings. The final benchmark-specific tests passed separately (5 tests),
+including the later grid and nonfinite-field guards. Ruff passed excluding
+the pre-existing untracked `.kilo` tree; unrestricted Ruff still reports its
+existing E501.
+
 ### Hybrid CUDA point application
 
 The shared point application and GUI use the existing nonlinear Newton

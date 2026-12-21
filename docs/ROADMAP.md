@@ -272,15 +272,14 @@ is `null` where it is not.
 
 ### Finite profiled-roller dry-contact milestone (2026-11-20)
 
-The Venner-ten Napel M=20, L=10 bulk regression is frozen at
-`9c30039b4d46acfa00136d7064dc3cffad8fbad5`. All five accepted local fields,
-profile tables and metadata remain unchanged; their checksums and storage
-limitation are recorded in [PHYSICS.md](PHYSICS.md). Load, conservation,
-complementarity, elasticity and bulk-grid contraction are numerically
-verified; the published **numerical** benchmark supports bulk pressure and
-film. Outlet and minimum film, spike width and exact spike amplitude remain
-unresolved; its 4097-node spike spans only 3.46 cells. No further uniform
-refinement is planned now, and this is not experimental validation.
+Five accepted line-contact fields and their metadata remain private numerical
+evidence. Load, conservation, complementarity, elasticity and bulk-grid
+contraction were audited; outlet and minimum film, spike width and exact
+spike amplitude remain unresolved. The mixed literature-comparison examples
+and data are excluded from the public-facing tree pending rights clearance.
+See [PHYSICS.md](PHYSICS.md) and the
+[source audit](SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md). This is not
+experimental validation.
 
 The new bounded finite-roller dry mode uses the shared profile/tilt geometry,
 the existing 2-D half-space FFT and force in N. The full axial cell span
@@ -1021,8 +1020,8 @@ from 1025 nodes, while its coarser value shifts by about `1.24 um`.
 
 The original spike detector searched only at `x>b`, so the 257–2049 entries
 above are legacy results and cannot support an absence or convergence claim.
-The detector now searches at `x>=0.5b`, including the published
-`x/b≈0.9035` location. Reanalysis of the accepted 4097-node field still found
+The detector now searches at `x>=0.5b`, including possible features inside
+the Hertz contact. Reanalysis of the accepted 4097-node field still found
 no local maximum meeting the 0.1%-of-global-peak prominence threshold.
 Petrusevich location, width, and integrated pressure remain unresolved, not
 converged-to-zero; the coarser fields have not yet been reanalyzed with the
@@ -1048,51 +1047,13 @@ integrated load. Its `h_c=182.604 nm` and `h_min=182.469 nm` differ by
 This physical interpretation remains a hypothesis until supported by a
 matched pressure/film benchmark.
 
-The fixed-input Venner and ten Napel (1990) `M=20,L=10` benchmark is now
-reached by `examples/run_line_ehl_m20_newton_continuation.py`. The
-257-node CUDA/CPU-SuperLU load continuation initially stalled at `77.96%`
-when a tightened GMRES retry was rejected despite an independently measured
-true residual. A bounded inexact-Newton forcing threshold and restart-120
-GMRES resolved that Krylov gate without changing the endpoint equations or
-physical inputs. Accepted 257-, 513-, 1025-, 2049- and 4097-node roots close
-`302642.095760196 N/m`. The 4097-node saved-root audit gives relative
-local/global mass defects `6.53e-11 / 1.63e-14`, complementarity
-`6.78e-29`, direct-elasticity discrepancy `8.11e-16`, and film-reconstruction
-error `6.78e-21 m`. The refinements use interpolated accepted coarser-grid
-states and restart-240 GMRES. The 2049- and 4097-node solves used CUDA
-residual/JVP/elasticity, CPU SuperLU and independent CPU audits.
-
-The continuation parameter is target line load only; full M=20, L=10
-rheology, elasticity, geometry, datum and boundary conditions stay fixed.
-It starts from the converged low-load JFO/elastic solution, grows accepted
-easy load steps, halves rejected steps, and rolls back to the last accepted
-checkpoint. The independently recomputed true-residual criterion remains
-unchanged. Current continuation runs now retain per-correction GMRES true and
-estimated residual histories, heartbeat progress and indexed non-finite
-failure-stage diagnostics; older accepted field summaries are not rewritten.
-
-The measured `h_c` sequence is `283.268, 285.147, 285.508, 285.599,
-285.622 nm`; `h_min` is `247.225, 249.698, 250.444, 250.700, 250.773 nm`.
-From 2049 to 4097, bulk pressure/film change by `0.000553% / 0.00795%`
-relative L2, while outlet pressure/film change by `1.769% / 0.0112%`.
-The fixed-window total pressure integral changes by `0.065%`, but the sharp
-spike remains unresolved: its half-prominence width changes from `0.662` to
-`0.858 um` (1.34 to 3.46 cells) and its interval pressure integral from
-`565.2` to `704.6 Pa m`. The initial one-cell feature justified 2049; its
-continuing sensitivity justified 4097. No 8193 solve is authorized
-automatically.
-
-At 4097 nodes, Figure 5 bulk-film RMSE/bias/max are `9.17/-8.90/12.90 nm`;
-the central film is `285.62 nm`, `9.69 nm` below digitized `295.31 nm`.
-Bulk-pressure RMSE/bias/max are `10.49/-5.03/20.90 MPa`. The outlet-film
-RMSE is `42.39 nm`, and computed `h_min=250.77 nm` is `25.78 nm` below the
-digitized `276.56 nm`. Central/bulk film and bulk pressure have support from
-the published numerical benchmark, not experimental physical validation;
-outlet constriction and minimum film do not have agreement. The peak is near
-the Figure 6 location/amplitude but is too grid-sensitive for validation.
-The paper's `P>=0` cavitation treatment also differs from the solver's JFO
-fractional-content closure. Grid, digitization and model sensitivities remain
-separate. See `docs/PHYSICS.md` for five-grid regional tables and audit values.
+A literature-motivated line-contact case was computed on five grids.
+The saved roots and independent CPU audits are project-generated numerical
+results; they do not establish experimental physical validation. The sharp
+outlet spike remains grid-sensitive. Publication-derived digitizations,
+comparison tables and mixed examples are excluded pending rights clearance.
+The citation and preservation details are recorded in `docs/PHYSICS.md` and
+`docs/SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md`.
 
 At 513 nodes, an independent NumPy-vs-CUDA prescribed-offset correction
 differs by `2.72e-14` relative in pressure, `1.74e-16` in film, and
@@ -1100,10 +1061,10 @@ differs by `2.72e-14` relative in pressure, `1.74e-16` in film, and
 NumPy (`1.09x` speedup) in this run. The sparse JFO system remains CPU-based,
 so no material GPU speedup is assumed beyond this measured case.
 
-Freeze the accepted M20 benchmark as a numerical regression baseline for
-bulk pressure/film and audited equations. This is not design-grade or
-experimental validation: outlet/minimum film and sharp spike metrics remain
-unresolved. Finite profiled-roller dry-contact development is documented
+The accepted line-contact fields remain private numerical regression
+evidence; they are not a portable public fixture. This is not design-grade
+or experimental validation: outlet/minimum film and sharp spike metrics
+remain unresolved. Finite profiled-roller dry-contact development is documented
 above; additional verification remains before coupled roller EHL. Do not
 infer crowned-roller, tilt, transient or thermal performance from this mode.
 Further local-resolution work is conditional on requiring sharp-feature

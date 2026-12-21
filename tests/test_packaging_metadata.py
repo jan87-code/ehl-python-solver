@@ -98,7 +98,7 @@ def test_distribution_rejects_local_result_and_environment_directories():
             {"results/ciulli_case/figure13_attribution.json"}
         )
     with pytest.raises(ValueError, match="excluded paths"):
-        _check_excluded_directories({"examples/run_line_ehl_physical_diagnostics.py"})
+        _check_excluded_directories({"examples/private_benchmark.py"})
     with pytest.raises(ValueError, match="excluded paths"):
         _check_excluded_directories({"docs/EXPERIMENTAL_VALIDATION.md"})
     with pytest.raises(ValueError, match="excluded paths"):

@@ -1,61 +1,63 @@
 import numpy as np
 import pytest
 
-from examples.run_line_ehl_physical_diagnostics import _venner_case
+from ehl_solver.hertz import line_contact_hertz
+from ehl_solver.line_ehl import line_contact_ehl_case_from_config
 
 
-def test_venner_1990_case_mapping_reproduces_moes_groups_and_scales():
-    case, hertz, groups, inputs, h0_bracket = _venner_case(33)
-
-    assert groups["M"] == pytest.approx(20.0, rel=2e-14)
-    assert groups["L"] == pytest.approx(10.0, rel=2e-14)
-    assert inputs["line_load_n_m"] == pytest.approx(
-        groups["W"] * groups["E_prime_pa"] * inputs["radius_m"]
-    )
-    assert inputs["sum_surface_speed_m_s"] == pytest.approx(
-        2.0 * case.entrainment_speed_m_s
-    )
-    assert case.length_scale_m == pytest.approx(hertz.half_width_m)
-    assert case.film_scale_m == pytest.approx(
-        hertz.half_width_m**2 / inputs["radius_m"]
-    )
-    assert case.elastic_reference_length_m == pytest.approx(
-        0.1 * hertz.half_width_m
-    )
-    assert inputs["elastic_reference_length_over_b"] == pytest.approx(0.1)
-    assert case.pressure_scale_pa == pytest.approx(hertz.peak_pressure_pa)
-    assert case.x_m[[0, -1]] / hertz.half_width_m == pytest.approx([-4.0, 1.5])
-    assert h0_bracket == pytest.approx(
-        [0.1 * case.film_scale_m, 2.0 * case.film_scale_m]
-    )
-
-
-def test_venner_1990_case_matches_roelands_and_dowson_higginson_laws():
-    case, hertz, _, inputs, _ = _venner_case(33)
-    pressure_pa = hertz.peak_pressure_pa * np.array([0.0, 0.583, 0.875, 1.0])
-    density, viscosity, _, _ = case.fluid.properties(pressure_pa)
-    pressure_reference_pa = inputs["roelands_pressure_pa"]
-    viscosity_index = inputs["viscosity_index"]
-    alpha_per_pa = inputs["alpha_per_pa"]
-    expected_viscosity_ratio = np.exp(
-        alpha_per_pa
-        * pressure_reference_pa
-        / viscosity_index
-        * ((1.0 + pressure_pa / pressure_reference_pa) ** viscosity_index - 1.0)
-    )
-    expected_density_ratio = 1.0 + (
-        0.6e-9 * pressure_pa / (1.0 + 1.7e-9 * pressure_pa)
+@pytest.fixture
+def synthetic_line_case():
+    return line_contact_ehl_case_from_config(
+        {
+            "type": "classical_line_ehl",
+            "x_m": np.linspace(-2e-4, 2e-4, 33),
+            "geometry": {"type": "classical_line", "radius_x_m": 0.02},
+            "line_load_n_m": 1800.0,
+            "e_star_pa": 120e9,
+            "fluid": {
+                "viscosity_pa_s": 0.05,
+                "density_kg_m3": 900.0,
+                "viscosity_index": 0.5,
+                "viscosity_reference_pa_s": 1e-4,
+                "roelands_pressure_pa": 2e8,
+            },
+            "entrainment_speed_m_s": 0.2,
+            "length_scale_m": 1e-4,
+            "film_scale_m": 1e-6,
+            "pressure_scale_pa": 1e8,
+            "elastic_reference_length_m": 1e-3,
+        }
     )
 
-    np.testing.assert_allclose(
-        viscosity / case.fluid.viscosity_pa_s,
-        expected_viscosity_ratio,
-        rtol=2e-14,
-        atol=0.0,
+
+def test_synthetic_line_case_hertz_scales_and_geometry(synthetic_line_case):
+    case = synthetic_line_case
+    result = line_contact_hertz(
+        case.line_load_n_m,
+        case.geometry.radius_x_m,
+        case.e_star_pa,
+        case.elastic_reference_length_m,
     )
-    np.testing.assert_allclose(
-        density / case.fluid.density_kg_m3,
-        expected_density_ratio,
-        rtol=2e-14,
-        atol=0.0,
+    expected_b = np.sqrt(
+        4 * case.line_load_n_m * case.geometry.radius_x_m / (np.pi * case.e_star_pa)
     )
+
+    assert result.half_width_m == pytest.approx(expected_b)
+    assert result.peak_pressure_pa == pytest.approx(2 * case.line_load_n_m / (np.pi * expected_b))
+    np.testing.assert_allclose(case.geometry_m, case.x_m**2 / (2 * case.geometry.radius_x_m))
+
+
+def test_synthetic_line_case_pressure_dependent_properties(synthetic_line_case):
+    fluid = synthetic_line_case.fluid
+    pressure_pa = np.array([0.0, 3e7, 9e7])
+    density, viscosity, _, _ = fluid.properties(pressure_pa)
+    expected_viscosity = fluid.viscosity_pa_s * np.exp(
+        np.log(fluid.viscosity_pa_s / fluid.viscosity_reference_pa_s)
+        * ((1 + pressure_pa / fluid.roelands_pressure_pa) ** fluid.viscosity_index - 1)
+    )
+    expected_density = fluid.density_kg_m3 * (
+        1 + fluid.density_a_per_pa * pressure_pa / (1 + fluid.density_b_per_pa * pressure_pa)
+    )
+
+    np.testing.assert_allclose(viscosity, expected_viscosity, rtol=2e-14)
+    np.testing.assert_allclose(density, expected_density, rtol=2e-14)

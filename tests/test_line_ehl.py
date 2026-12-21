@@ -200,7 +200,7 @@ def test_line_ehl_features_report_bulk_and_optional_outlet_spike():
     assert features.petrusevich_spike_integrated_pressure_pa_m is not None
 
 
-def test_line_ehl_spike_detector_includes_published_x_over_b_below_one():
+def test_line_ehl_spike_detector_includes_features_inside_hertz_contact():
     x = np.linspace(-2.0, 1.5, 351)
     pressure = np.exp(-(x / 0.55) ** 2) + 0.4 * np.exp(
         -((x - 0.9) / 0.04) ** 2

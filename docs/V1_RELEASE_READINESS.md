@@ -125,11 +125,10 @@ points, **not** interpolation ranges or physical-validation guarantees.
   `R=10 mm`, `E*=113 GPa`, with a stated logarithmic displacement datum;
   33, 65 and 129 nodes were checked. See
   [CONTACT_GEOMETRY.md](CONTACT_GEOMETRY.md#dry-plane-strain-line-contact).
-* **Line EHL:** Venner and ten Napel's numerical `M=20,L=10` case,
-  `W=302642.095760196 N/m`, `R=10 mm` and `E*=113 GPa`, has accepted roots
-  at 257, 513, 1025, 2049 and 4097 nodes. The digitized comparison is to
-  published *numerical* profiles, not an experiment. Its unresolved outlet
-  discrepancy and uncertainty are recorded in [PHYSICS.md](PHYSICS.md#published-high-m-line-contact-benchmark).
+* **Line EHL:** a literature-motivated case has accepted numerical roots at
+  257, 513, 1025, 2049 and 4097 nodes. Comparison data and mixed examples are
+  excluded pending rights clearance; the original evidence is private. This
+  is not experimental validation. See [PHYSICS.md](PHYSICS.md#literature-motivated-line-contact-numerical-study).
 * **Finite roller:** for `F=100 N`, `Rx=10 mm`, `L=1 mm`, 2 µm parabolic
   relief with outer-10% C1 blend, `eta0=0.04 Pa s`, `rho0=850 kg/m³`,
   `Ue=2 m/s` and slope `2.21e-8 Pa^-1`, accepted prescribed tilts include
@@ -288,8 +287,8 @@ not rewritten; do not distribute detached historical snapshots without the
 attribution notice.
 
 **Status: public GitHub source distribution remains blocked** by the
-uncleared Venner/ten Napel digitizations, paper-specific prose/comparison
-review, and full reachable-history review. Excluding `cases/`, `examples/`,
+uncleared historical Venner/ten Napel digitizations, paper-specific
+prose/comparison review, and full reachable-history review. Excluding `cases/`, `examples/`,
 `docs/`, and `results/` from wheel/sdist does not clear tracked Git files,
 source archives, or history. The MATLAB prototype itself is not an unknown
 third-party-authorship blocker. This assessment changes no scientific
@@ -301,15 +300,27 @@ identifies the exact article and Wiley's publisher-terms metadata, but not a
 copyright holder, open reuse license, or permission to redistribute its
 digitizations. The publisher page and terms returned 403; the accessible
 institutional copy does not itself grant reuse rights. Figure 5 arrays,
-Figure 6/Table 1 reference points, comparison scripts, some documentation,
-local comparison outputs and reachable history remain subject to review or
-exclusion. This is a conservative gate, not a finding of infringement.
+Figure 6/Table 1 reference points and mixed comparison examples have been
+removed from the current tracked tree; mixed prose and tables were replaced
+with independent numerical summaries. Original files and ignored results
+were hash-verified into a separate private evidence folder. Historical
+objects still contain the excluded material. This is a conservative gate,
+not a finding of infringement.
 
-The audit proposes a separately reviewed public-safe snapshot without the
-private Git history, **only after owner approval**. Three inexpensive core
-line-solver checks passed in an isolated snapshot without examples, but two
-example-dependent test modules failed collection when their examples were
-omitted. Their dependencies must be resolved and the sanitized candidate
-retested. Historical `.venv/` content also needs a separate privacy/rights
-review. No files or history were removed, and no new public repository was
-created.
+The two formerly example-dependent test modules now use synthetic inputs
+against existing APIs. Historical `.venv/` content and other publication
+prose still need separate privacy/rights review. The audit proposes a
+separately reviewed public-safe snapshot without the private Git history,
+**only after owner approval**; no history was rewritten and no public
+repository was created.
+
+Cleanup checks: the rewritten test modules, synthetic spike regression and
+packaging metadata checks passed together (14 tests). A fresh temporary
+wheel and sdist passed the artifact verifier, including license, entry-point,
+dependency-extra and excluded-directory checks. On Python 3.12.9, the full
+local `pytest -q` run reported **1,188 passed, 1 skipped, 11 warnings** with
+the removed examples absent and thread counts limited to one. Unfiltered
+`ruff check .` still fails on a pre-existing, untracked `.kilo` E501; Ruff
+passes with that directory excluded. The candidate's exact-commit CI and the
+remaining source/prose and reachable-history reviews are still required
+before public release.

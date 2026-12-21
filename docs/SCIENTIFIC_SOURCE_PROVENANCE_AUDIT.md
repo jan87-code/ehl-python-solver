@@ -28,17 +28,18 @@ all paper-specific prose is independently phrased.
 The remaining publication-related clearance work concerns:
 
 1. Digitized data from Venner and ten Napel (1990) Figures 5–6. No
-   redistribution permission was found. The Ciulli et al. (2008) Figure 13
-   digitization is separately assessed below as covered by CC BY 3.0, with
-   attribution recorded in the current tree.
+   redistribution permission was found. The mixed example files have been
+   removed from the current tree but remain in private evidence and reachable
+   history. The Ciulli et al. (2008) Figure 13 digitization is separately
+   assessed below as covered by CC BY 3.0, with attribution recorded.
 2. Paper-specific prose and comparison tables that need side-by-side review
    against the publications. This is a review gap, not a finding of copying.
 
 These sources are already excluded from the wheel and sdist by `MANIFEST.in`.
 That exclusion does **not** clear tracked files, GitHub source archives, or
 reachable Git history. Public repository/source distribution remains blocked
-by the uncleared Venner digitizations, paper-specific prose review, and
-historical-source review.
+by the uncleared historical Venner digitizations, paper-specific prose review,
+and historical-source review.
 
 ## Audit scope and evidence limits
 
@@ -108,7 +109,7 @@ implementation was copied.
 | `src/ehl_solver/film_correlations.py:1-4`; `docs/HAMROCK_DOWSON_VALIDATION.md:24-27` | Hamrock–Dowson point-contact film correlations; J. Lubr. Technol. (1977), DOI `10.1115/1.3453074`, and NASA TP-1342 (1978). The line-film proximity correlation is attributed in docs to Marian et al. (2020), DOI `10.3390/lubricants8100095`. | Published equations/correlations are referenced; no article figure or code is included here. | **Retain and attribute.** Clearly label correlations as comparisons/estimates, not exact solver roots. |
 | `src/ehl_solver/hertz.py:50-56`; `docs/CONTACT_GEOMETRY.md:1783` | Elliptical Hertz axes/approach use relations attributed to Hokada et al., arXiv `2508.06967`, equations 5, 8, and 11. Circular and line Hertz solutions are analytical contact mechanics. | A bibliographic citation exists; no source code is referenced or bundled. The preprint's reuse terms were not independently checked. | **Retain and attribute.** Keep the implementation and near-circular series documented as project code. |
 | `src/ehl_solver/reynolds.py`, `src/ehl_solver/cavitation.py`, `src/ehl_solver/line_cavitation.py`, `src/ehl_solver/line_contact.py`, and `src/ehl_solver/convolution.py` | Discrete Reynolds flow, JFO/Elrod–Adams mass-conserving cavitation, finite-volume fluxes, and cell-integrated half-space elasticity. The code names the JFO/Elrod–Adams formulation, but the inspected module docstrings do not provide a complete primary-source bibliography for every discretization and kernel choice. | No external implementation or copied code was identified; exact literature provenance of every discretization choice remains incomplete. | **Retain; add/verify scholarly citations.** Record original model sources and distinguish the project's specific discrete operators from standard equations. |
-| `docs/PHYSICS.md:1369-1370, 1502`; `examples/run_line_ehl_m20_newton_continuation.py` | Published Venner and ten Napel (1990), Figures 5–6 and Table 1, DOI `10.1002/ls.3010020404`; includes a fixed-input numerical benchmark and comparison with digitized profiles. | Citation is present; the digitized values have no recorded redistribution license. See the data finding below. | **Retain method attribution; exclude/review the embedded data and dependent comparisons.** |
+| `docs/PHYSICS.md`, literature-motivated line-contact section; historical `examples/run_line_ehl_m20_newton_continuation.py` | Venner and ten Napel (1990), Figures 5–6 and Table 1, DOI `10.1002/ls.3010020404`; the prior mixed example compared calculated roots with digitized profiles. | Citation is present; the digitized values have no recorded redistribution license. | **Retain citation and independent numerical summary; mixed historical example removed from current tree and preserved privately.** |
 | `docs/PHYSICS.md:2404-2406`; `docs/LIMITED_ENDPOINT.md:825-827` | Literature discussions cite Zhang et al. equation 6, Dickson et al. (2007), Greenwood (2020), Hall (1989), and Jubault et al. (2002). These are scientific discussion/correlation sources, not identified code sources. | Citations are recorded; no source-code license or paper-asset inclusion was found. | **Retain and attribute.** Verify citations against the full bibliography during a scientific-reference pass. |
 
 ### 3. Digitized and paper-derived data
@@ -116,7 +117,7 @@ implementation was copied.
 | File/location | Known or suspected source and material | License/permission evidence | Recommendation |
 |---|---|---|---|
 | `cases/ciulli_2008_figure13_s0_profiles.csv` and adjacent `.attribution.md`; `cases/experimental_validation_candidates.json:128`; `tests/test_experimental_validation_candidates.py`; `tests/test_packaging_metadata.py`; `docs/EXPERIMENTAL_VALIDATION.md`; Figure 13 comparison sections in `docs/VALIDATION_REPORT.md` and `docs/ROADMAP.md`; Ciulli analysis scripts and shared metadata writer in `examples/` | 21-point transverse and 21-point longitudinal S=0 film profiles digitized from Ciulli, Draexl, and Stadler (2008), Figure 13, DOI `10.1155/2008/325187`. The CSV contains project-estimated pointwise digitization uncertainty; repository documentation records calibration, rounding, and that the paper did not apply the pressure-dependent refractive-index correction. | The article's first-page notice applies a Creative Commons Attribution License; Crossref records CC BY 3.0 for the version of record. Figure 13's caption has no separate credit/exclusion, and surrounding text presents it as the authors' sample results. The DOI landing page returned 403, so direct publisher-site PDF verification was unavailable. | **Cleared with attribution in the current tree.** The CSV sidecar, candidate JSON, tests, and comparison docs carry or point to the source/license/change notice. No separate permission is indicated by the evidence reviewed. The comparison generators now embed or write full attribution metadata; see generated outputs below. |
-| `examples/run_line_ehl_physical_diagnostics.py:44-65`; `examples/run_line_ehl_m20_newton_continuation.py`; `examples/analyze_line_ehl_m20_grid_sensitivity.py` | Figure 5 digitized pressure/film arrays; Figure 6 digitized extrema locations and Table 1-reported extrema pressures. These are comparison references, not this project's numerical solution. The consumer scripts embed or plot comparisons. | The article's current publisher is Wiley; Crossref links publisher version-of-record terms, not an open license. The exact rights holder and permission to redistribute the digitizations remain unverified. | **Exclude pending permission/rights confirmation.** See the detailed inventory and non-destructive public-source plan below. |
+| Historical `examples/run_line_ehl_physical_diagnostics.py`; `examples/run_line_ehl_m20_newton_continuation.py`; `examples/analyze_line_ehl_m20_grid_sensitivity.py` | Figure 5 digitized pressure/film arrays; Figure 6 digitized extrema locations and Table 1-reported extrema pressures. These are comparison references, not this project's numerical solution. The consumer scripts embedded or plotted comparisons. | The article's current publisher is Wiley; Crossref links publisher version-of-record terms, not an open license. The exact rights holder and permission to redistribute the digitizations remain unverified. | **Removed from current tree; retained privately and in reachable history.** Public history remains blocked pending clearance or an approved clean-snapshot plan. |
 | `cases/experimental_validation_candidates.json`; `cases/ciulli_15n_donor.json`; `cases/nasa_d8317_table1_k1_probe*.json`; `cases/maclaren_pao4_20c_1p2_probe*.json` | Curated bibliographic records, reported experimental/model inputs, and project-derived SI parameterizations from Cameron–Gohar (1966), Gohar (1971), Ciulli et al. (2008), NASA TN D-8317/D-8166, and MacLaren and Kadiric (2024). These files do not contain article scans; the NASA case is explicitly a parameterized numerical-table probe, and the MacLaren case records conditional assumptions rather than digitized Figure 7 data. | Sources are cited in the associated docs. No blanket redistribution permission is recorded. Most values are factual operating/table data, but the selection/compilation and any figure-derived points require source-specific review. | **Retain with precise attribution after review.** Preserve the distinction between reported facts, inferred/rounded values, and project assumptions; exclude any plot-derived series without a rights basis. |
 | `cases/ciulli_15n_donor.json`; `cases/ciulli_20261112_device_preconditioner_diagnostics.json`; `cases/ciulli_20261112_device_preconditioner_root_cause_v2.json`; `cases/ciulli_513_donor_run_metadata.json`; `cases/ciulli_513_seed_sensitivity_summary.json`; `cases/ciulli_core_ridge_diagnostic_summary.json`; `cases/ciulli_jfo_device_operator_summary.json`; `cases/ciulli_outlet_device_diagnostic_summary.json`; local untracked `cases/ciulli_20261112_device_preconditioner_root_cause.json` | Ciulli operating-point inputs and project-generated run metadata, seed sensitivity, numerical audits, and solver diagnostics. These names do not indicate that the content was extracted from Figure 13; the Figure 13-dependent data path is listed separately above. | The cases/diagnostics are separate from the digitized Figure 13 series. Inputs and paper-specific context still need their own source review; numerical state and diagnostic outputs are project generated. The untracked file is pre-existing and was not changed. | **Not Figure 13 derivatives.** Retain as private/project evidence; assess other reported inputs and provenance independently before public distribution. |
 | Other tracked `examples/*ciulli*.py` and `tests/test_ciulli_*.py` files not named above | Project-authored solver runners, device/elasticity/JFO benchmarks, outlet/grid diagnostics, and tests. The exact CSV readers are the three analysis scripts listed in the Figure 13 row; other Ciulli-named files concern operating-point or numerical studies. | No external source code was identified; papers and case operating inputs are separately cited in the associated docs. | **Retain as project code**, subject to separate provenance review of any paper-derived constants/data; not Figure 13 data unless a direct profile consumer is identified. |
@@ -153,10 +154,10 @@ implementation was copied.
   `docs/PHYSICS.md`, `docs/VALIDATION_REPORT.md`, `docs/CONTACT_GEOMETRY.md`,
   `docs/CONSTITUTIVE.md`, and `docs/ROADMAP.md` are presented as attributed
   summaries, assumptions, or project-computed comparisons. The review found no
-  obvious verbatim blocks, but full-text source copies were unavailable.
+  obvious verbatim blocks, but not all full texts were compared.
   **Manual side-by-side review is required** for paper-specific narrative,
-  tables transcribed from publications, and result tables derived from the
-  uncleared Venner digitizations before public source distribution. The
+  tables transcribed from publications before public source distribution.
+  Mixed Venner comparison tables were removed from the current tree. The
   attributed Ciulli profile data may remain in the current source tree under
   CC BY 3.0; retain the adjacent attribution notice.
 
@@ -205,6 +206,10 @@ has been established. Citation by itself is not a reuse grant.
 
 ### Asset inventory and dependency boundaries
 
+The following inventory describes the pre-cleanup state at commit `c67b7a1`;
+the current-tree disposition and preserved evidence are recorded immediately
+after the table.
+
 | Location | Content and disposition |
 | --- | --- |
 | `examples/run_line_ehl_physical_diagnostics.py:44-65` | Figure 5 pressure and film arrays and their project-estimated read-off uncertainties; Figure 6 read-off extrema locations; the extrema pressures are recorded as reported Table 1 values. Other functions map operating conditions and run independent calculations. **Exclude the publication-derived constants and their comparisons pending clearance.** |
@@ -217,9 +222,34 @@ has been established. Citation by itself is not a reuse grant.
 | Other local `results/line_ehl_m20_newton_*`, nested attempts and `results/line_ehl_physics_investigation` | Private run/checkpoint evidence and generated diagnostics. Some reports include benchmark context or comparisons; classify each actual file before reuse. No publication figure image was identified in the checked paths. A broader `results/` text search encountered access-denied directories, so it was not exhaustive. |
 | `src/ehl_solver/`, current tracked results and distributions | No `VENNER_FIG*`/`VENNER_SPIKE*` data or comparison-script imports were found in `src/`. Current Git tracks only the separately assessed Ciulli results image/metadata, not line-EHL result images. `MANIFEST.in` prunes `examples/`, `docs/`, `cases/`, and `results/`; this does not sanitize Git. |
 
+**Current-tree cleanup (2026-12-21):** the three mixed example files above
+were removed, not modified to load hidden private data. The two
+example-dependent test modules now use independently constructed SI
+conditions and synthetic pressure profiles against existing solver and
+diagnostic APIs; their original paper-dependent tests are preserved privately.
+The benchmark-derived tables and narrative in `PHYSICS.md`, `ROADMAP.md` and
+`CONTACT_GEOMETRY.md` were removed or replaced with a brief project-result
+summary and citation. The original source, tests and affected documentation,
+and all 24 local line-EHL result directories, were copied outside this checkout
+into a clearly marked private evidence folder. Every copied file was
+SHA-256-compared with its source. The ignored originals remain unchanged.
+The folder inherits user, administrators and SYSTEM access; it is not a
+public deliverable. No publication assets were added to distributions.
+
+The Venner article's accessible PDF was compared with the removed source
+descriptions, and the public-facing replacement intentionally avoids the
+paper's detailed comparative narrative and tables. The Ciulli Figure 13
+caption was checked against the experiment summary; attribution and
+digitization changes remain explicit. The Cameron–Gohar and Gohar candidate
+summaries were compared with accessible abstracts, not complete articles;
+the MacLaren and NASA comparison sections were inspected but not subjected to
+a complete sentence-by-sentence comparison with their sources. Those
+paper-specific prose and table rights therefore remain an explicit blocker,
+not a blanket originality or redistribution clearance.
+
 ### Reachable history and safe publication plan
 
-The 398 commit trees reachable from local and remote refs were searched for
+The 399 commit trees reachable from local and remote refs at `c67b7a1` were searched for
 Venner/ten Napel identifiers, representative array text, and comparison keys
 under `src/`, `examples/`, `tests/`, `docs/`, `cases/`, and `results/`.
 The Figure 5 arrays appear by commit
@@ -230,10 +260,23 @@ commits, including `f618bbe05e20526215a9390174dda1b6b3ff5b09` and
 `9c30039b4d46acfa00136d7064dc3cffad8fbad5`. The history's 172 tracked
 `results/` paths include other historical result assets; none was named as a
 line-EHL/Venner result. Text/name searching cannot establish the provenance
-of every binary or uncover every paraphrase. Initial commit
-`833b7c575f79f3cd2ac5b9b69955b911a72d915f` also tracked `.venv/`, reachable
-from current branches; its contents require separate privacy and dependency
-rights review. No history has been modified.
+of every binary or uncover every paraphrase. No history has been modified.
+
+| Historical object or metadata | Follow-up |
+|---|---|
+| The above three mixed examples and their earlier versions, including the cited array blob and consumers. | Exclude the historical objects and their descendant history from any public snapshot unless permission is obtained. Current-tree removal does not remove them from Git. |
+| The initial commit `833b7c575f79f3cd2ac5b9b69955b911a72d915f` tracked 8,304 `.venv/` paths; commit `298d3bd8ace3c4d766821bbb43cd6688ce01e520` removed them from the tip. | Exclude the historical environment. Its packages, binaries and licenses need rights review; `.venv/pyvenv.cfg` and `.venv/bin/activate*` may disclose machine-specific paths. |
+| 172 distinct historical `results/` file paths, and other past research assets including older Ciulli versions. Result subdirectories include `ciulli_20261112_hybrid_1025_r20_1536mib_heartbeat_retry3`, `content_bound_pivots_20261027`, `lookahead_selection_20261027`, and `recovered_200n_20261027`. | Exclude old results by default and review any exception individually. Current attribution does not automatically document every older object. |
+| Commit identities, paths, binaries and other unscanned content. | Independently review for personal, machine-specific, confidential or sensitive content before disclosure. |
+
+Across those commits, a selected text scan of `src/`, `examples/`, `tests/`,
+`docs/`, `cases/`, `.github/`, `README.md` and `pyproject.toml` found no paths
+matching the chosen AWS-access-key, GitHub-token and private-key-header
+patterns. It excluded `.venv/`, binary files, other paths and other credential
+formats. A filename scan identified no sensitive-name candidates outside
+`.venv/`; inside it, `pip`'s `certifi/cacert.pem` is a CA bundle, not evidence
+of a private key. These limited scans do not establish that Git history is
+secret-free or safe to publish.
 
 1. Keep this repository and its complete validation evidence private. Obtain
    an article-specific rights decision or written permission first.
@@ -253,18 +296,20 @@ rights review. No history has been modified.
    coupled line-load closure with independent audits, and feature-field
    validation (Python 3.12.9). Removing the example modules without changing
    their dependent tests caused both test modules above to fail collection.
-   A public snapshot must retain independently authored helpers/tests without
-   those imports or deliberately omit the comparison-specific tests, then run
-   full tests and packaging checks. The experiment is not a full release
-   qualification and made no changes to solver equations or tolerances.
+   The current-tree cleanup has since replaced those tests with synthetic
+   cases; focused tests now pass without the examples. These checks are not a
+   full release qualification and made no changes to solver equations or
+   tolerances. The old private repository, refs and results must remain
+   intact. Any history rewrite would require separate explicit authorization;
+   none is proposed as an action in this task.
 
-Additional checks on 2026-12-21: the two existing example-dependent test
-modules and packaging metadata tests passed together (13 tests). A temporary
-wheel and sdist passed `tests/verify_release_artifacts.py`, including the
-excluded-directory checks; the temporary artifacts were removed. The full
-pytest suite was not rerun for this documentation review. Unfiltered
-`ruff check .` reported the pre-existing untracked `.kilo` E501; Ruff passed
-with `.kilo` excluded.
+Additional checks on 2026-12-21: the two replacement test modules, a
+synthetic spike test and packaging metadata tests passed together (14 tests).
+A temporary wheel and sdist passed `tests/verify_release_artifacts.py`,
+including excluded-directory checks. The full local `pytest -q` run reported
+1,188 passed, 1 skipped and 11 warnings without the removed examples.
+Unfiltered `ruff check .` reported the pre-existing untracked `.kilo` E501;
+Ruff passed with `.kilo` excluded.
 
 ## Unresolved manual decisions and release actions
 

@@ -210,13 +210,13 @@ The owner confirms project ownership and authority for project-authored
 solver, GUI, tests, documentation and generated plots. The BSD-3-Clause
 license does not grant rights to separately owned published material.
 
-The private checkout contains the Ciulli Figure 13 digitization, digitized
-Venner line-contact arrays, experimental-validation records, NASA/MacLaren
-reference cases, and a derived result image. Examples include
+The checkout contains the Ciulli Figure 13 digitization, experimental-validation
+records, NASA/MacLaren reference cases, and a derived result image. Examples include
 [`cases/ciulli_2008_figure13_s0_profiles.csv`](../cases/ciulli_2008_figure13_s0_profiles.csv),
-[`examples/run_line_ehl_physical_diagnostics.py`](../examples/run_line_ehl_physical_diagnostics.py),
 [`cases/experimental_validation_candidates.json`](../cases/experimental_validation_candidates.json),
-and `cases/maclaren_*` / `cases/nasa_d8317_*`. The Ciulli Figure 13 rights
+and `cases/maclaren_*` / `cases/nasa_d8317_*`. Mixed Venner examples were
+removed from the current tree and preserved privately; they remain reachable
+in Git history. The Ciulli Figure 13 rights
 assessment is recorded below. It does not clear unrelated Ciulli operating
 inputs or paper-derived prose. Redistribution rights for the Venner
 digitizations are not established. The NASA/MacLaren case files record
@@ -297,17 +297,18 @@ confirms the figure/table context but does not establish a copyright holder
 or an article-specific redistribution grant. Access and citation alone
 are not permission. This cautious disposition is not an infringement finding.
 
-The private Figure 5 digitized pressure/film arrays and Figure 6/Table 1
-extrema appear in `examples/run_line_ehl_physical_diagnostics.py`; two other
-tracked examples consume them and emit mixed comparison outputs. Local
-ignored comparison figures and reports, reference-derived documentation
-tables, and historical commits also require exclusion or clearance. The
-project's independently calculated fields are not the publication's
-digitization, although files combining both must be reviewed as a whole.
+The Figure 5 digitized arrays, Figure 6/Table 1 reference points and mixed
+consumer examples were removed from the current tree and copied into a
+private evidence location. Ignored originals and historical commits remain
+private and require exclusion or clearance before publication. Mixed
+reference-derived documentation tables were removed or summarized without
+the data. The project's independently calculated fields are not the
+publication's digitization, although files combining both must be reviewed
+as a whole.
 The [source audit](SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md#vennerten-napel-figures-56-rights-and-exclusion-review-2026-12-21)
 lists paths, evidence, historical objects, search limitations, and a
-non-destructive public-safe snapshot plan. It also records that tests
-importing excluded examples must be separated or adjusted. The linked
+non-destructive public-safe snapshot plan. The formerly example-dependent
+test modules now exercise existing APIs using synthetic inputs. The linked
 publisher terms are not being represented as a license to redistribute.
 
 The three sdist fixtures in
@@ -322,10 +323,10 @@ the repository public or distributing Git snapshots, either clear the
 remaining materials or use an owner-approved repository/history plan that
 removes uncleared research content. Ciulli Figure 13 has an attributed,
 evidence-based clearance with the documented publisher-PDF limitation;
-Venner digitizations and paper-specific prose remain open. The MATLAB
-prototype and its Python reproduction are not treated as third-party
-authorship risks. No files are deleted and no Git history is rewritten by
-this review.
+historical Venner digitizations and paper-specific prose remain open. The
+MATLAB prototype and its Python reproduction are not treated as third-party
+authorship risks. The removed current-tree examples and their validation
+evidence were preserved privately; no Git history was rewritten.
 
 ## Selected project license
 

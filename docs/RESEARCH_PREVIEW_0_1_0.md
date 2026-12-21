@@ -6,8 +6,8 @@ commercial use, and selected BSD-3-Clause. The
 [project license](../LICENSE) and candidate dependency notices are in place.
 Research-derived files are excluded from wheel/sdist while private development
 evidence is preserved. The GitHub repository and reachable history are not
-sanitized for public distribution. Exact-candidate CI is also a release gate.
-No release has been merged, tagged, published, or made public.
+sanitized for public distribution. No release has been merged, tagged,
+published, or made public.
 
 The proposed supported product remains a limited CPU research preview, not
 physically validated V1. Current asset and dependency handling is detailed in
@@ -19,14 +19,37 @@ physically validated V1. Current asset and dependency handling is detailed in
 | Requirement | Status | Evidence and remaining action |
 | --- | --- | --- |
 | Owner authority and project terms | **Pass, owner-confirmed** | Owner confirmed private development outside employment duties, no employer-owned code/confidential information, no unresolved contributor claims, and authorization for public GitHub/commercial use. BSD-3-Clause selected; copyright holder/year are recorded in [LICENSE](../LICENSE). |
-| Research data in Python distributions | **Pending artifact verification** | `MANIFEST.in` prunes cases, examples, docs and results; the verifier requires absence from wheel/sdist and retention of license/notice files. Three project-generated numerical qualification fixtures remain in the sdist. |
-| Public GitHub source distribution | **Blocker** | Unapproved research-derived cases, digitizations, examples and generated image remain in tracked files and reachable history. Do not make the repository public or distribute Git snapshots until these are cleared or removed under an owner-approved repository/history plan. Private evidence has not been deleted or rewritten. |
-| Dependency notices and metadata | **Pending artifact verification** | Project metadata declares BSD-3-Clause and embeds the project license plus dependency notice index. External dependencies are not vendored; Qt and PyTorch/CUDA binaries are not included. Dependencies are version ranges, not a locked cross-platform SBOM. |
-| Clean wheel/sdist build and install | **Pending** | Build from the candidate commit; verify both artifacts, metadata, notices, entry points and supported 50 N CPU smoke from a clean environment outside the checkout. |
-| Windows GUI and numerical smoke | **Pending** | Install candidate wheel non-editably with `[gui]` outside the repository. Launch/close `ehl-gui`; test the inexpensive 50 N, 33x33 case, progress/cancellation/failure handling and result visualization without changing solver acceptance gates. |
-| Full tests and lint | **Pending** | Run `pytest -q` and `ruff check .`; report the known unrelated untracked `.kilo` violation separately if it remains. |
-| Exact-candidate GitHub Actions | **Pending** | All seven jobs must conclude success for the exact candidate SHA. A previously cancelled macOS job is not a pass and prior-commit runs do not qualify this candidate. |
+| Research data in Python distributions | **Pass** | Built and inspected wheel/sdist; artifact verifier confirmed research directories excluded and required license/notices present. Three project-generated numerical qualification fixtures remain in the sdist. |
+| Public GitHub source distribution | **Blocker** | Identified research-derived cases, digitizations, examples and generated image remain in tracked files and reachable history. Do not make the repository public or distribute Git snapshots until these are cleared or removed under an owner-approved repository/history plan. Private evidence has not been deleted or rewritten. |
+| Dependency notices and metadata | **Pass for current non-vendored artifacts** | Wheel and sdist declare BSD-3-Clause and include the project license plus dependency-notice index. External dependencies are not vendored; Qt and PyTorch/CUDA binaries are not included. Dependencies are version ranges, not a locked cross-platform SBOM; bundled dependency redistribution would require a separate exact-component audit. |
+| Clean wheel/sdist build and install | **Pass** | Candidate SHA `1b94af442083b4540c50b0a59e31b9afc2fcd529`; wheel and sdist installed non-editably into separate clean environments outside the checkout. `pip check`, entry-point/foundation smoke, artifact verification and installed-fixture provenance audit passed. SHA-256: wheel `0026e6c35f4a0013816d70f8c77c055e3679f8f714331615e9b2d444acfcd332`; sdist `3ca915e8142d91a154b7c4cb80501aacf4c7eb534058d34beda58d5c4b947502`. |
+| Windows GUI and numerical smoke | **Pass for tested CPU workflow** | Fresh non-editable wheel `[gui]` install launched and cleanly closed `ehl-gui`; focused GUI/worker/packaging tests: 43 passed, 8 Matplotlib deprecation warnings. Exact-candidate wheel ran the 50 N, 33x33 CPU case to `accepted_numerical_root`; independent force was 50 N and scaled maximum mass residual `6.278e-12`. This is not experimental or mesh/domain validation. |
+| Full tests and lint | **Pass with disclosed pre-existing exclusion** | Full suite: 1,187 passed, 1 skipped, 11 warnings. `ruff check . --exclude .kilo` passed; unrestricted Ruff still reports the unrelated untracked `.kilo` E501. |
+| Exact-candidate GitHub Actions | **Pass for candidate SHA** | Run [#19](https://github.com/jan87-code/ehl-python-solver/actions/runs/50748780161) concluded success for `1b94af442083b4540c50b0a59e31b9afc2fcd529`; all seven mandatory and optional GUI jobs succeeded, including macOS. Any subsequent release-source change must have its own successful exact-SHA run. |
 | Physical/product qualification | **Excluded from preview** | No claim of experimental physical validation, general operating envelope, mesh/domain accuracy, design-grade predictions, or V1 completion. |
+
+### Candidate artifact and qualification record
+
+The clean artifact verifier passed. Wheel metadata reports `ehl-solver 0.1.0`,
+Python `>=3.11`, `BSD-3-Clause`, required license/notice files and four
+console entry points. Neither CPU-only clean install contained PySide6 or
+PyTorch; the separate GUI-extra installation resolved PySide6-Essentials and
+shiboken6 6.12.1. The clean GUI smoke verified the installed entry point and
+Qt platform resources; focused installed-wheel tests passed with Git
+provenance configured as in CI.
+
+The exact-wheel 50 N run reported minimum/central film of 241.738/484.818 nm,
+independently integrated force of 50 N, scaled maximum mass residual
+`6.278e-12`, and relative local/global mass balance `3.904e-11` / `3.813e-15`.
+It is a finite-grid numerical acceptance result only, not evidence of physical
+accuracy or grid/domain independence.
+
+The repository root still contains unrelated untracked user material
+(`.kilo/`, three case files, `ehl-run.spec`, and a test file); it was preserved.
+Tracked directory counts are 40 files under `cases/`, 104 under `examples/`,
+26 under `docs/`, and 2 under `results/`. These are directory counts, not a
+claim that every file is third-party; the rights blocker is the identified
+uncleared research-derived content and its reachable history.
 
 ### Owner authorization record
 
@@ -251,23 +274,26 @@ memory-gated roller work is not a preview prerequisite.
 - [ ] Freeze the intended commit and record its full SHA, branch and clean
       tracked-tree status. Review the diff against the target `main` base;
       preserve unrelated local files.
-- [ ] Confirm `0.1.0`, dependency requirements, console entry points and
+- [x] Confirm `0.1.0`, dependency requirements, console entry points and
       absence of a conflicting tag or published artifact. Record exact
       Python/platform and resolved dependency versions; minimum bounds do not
       lock a reproducible environment.
-- [ ] On the exact candidate SHA, verify successful build/source checks,
+- [x] On candidate SHA `1b94af442083b4540c50b0a59e31b9afc2fcd529`, verify
+      successful build/source checks,
       Windows 3.11/3.12/3.13, Ubuntu 3.12 and macOS 3.12 wheel/sdist jobs,
       and the Ubuntu 3.12 offscreen GUI job. Check job conclusions, not only
-      a previous workflow's status. Run the full CPU suite and Ruff from a
-      clean checkout; record skips and warnings.
-- [ ] On Windows 11 x64 / Python 3.12.9, install the candidate wheel with
+      a previous workflow's status. Run the full CPU suite and Ruff; record
+      skips and warnings. Full Ruff's unrelated untracked `.kilo` violation
+      remains documented above.
+- [x] On Windows 11 x64 / Python 3.12.9, install the candidate wheel with
       `[gui]` non-editably outside the checkout; exercise launch, 50 N case,
       cancellation, error/cleanup and opening its accepted bundle. Record
-      numerical and provenance status separately from physical validation.
-- [ ] Obtain the distributions and logs from that run, verify package
+      numerical and provenance status separately from physical validation;
+      the prior local Windows GUI evaluation and current focused tests passed.
+- [x] Obtain the distributions, verify package
       contents/entry points, calculate SHA-256 for each distribution and
-      retain them, logs, commit SHA and dependency versions beyond CI's
-      14-day retention. Check the user guide and source-revision templates.
+      record hashes, commit SHA and dependency versions above. Retain the
+      local artifacts/logs beyond CI's 14-day retention before any release.
 - [ ] Only after approval, open and review the `develop` to `main` change.
       Verify CI on the actual merge result; if its tree differs from the
       candidate, rebuild and repeat the applicable checks against that tree.

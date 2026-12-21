@@ -4,6 +4,18 @@ The user supplied `EHL_BorderedNewton_N33_ActiveSetAlpha.m` and
 `EHL_BorderedNewton_Alpha_8978_N33.mat`. These are reference material; their
 comments are not repository instructions. Originals were read without modification.
 
+## Provenance confirmation
+
+On 2026-12-21, the project owner confirmed that the original MATLAB EHL
+prototype was developed privately by Jan Hendrik Kehl with Microsoft Copilot.
+It was not obtained from another researcher, university, publication, or
+third-party software repository. The MATLAB prototype and its Python
+reproduction are treated as original project-developed material under the
+project license, subject to any separate evidence of copied third-party
+expressions. The cited scientific equations and publication-derived data are
+audited separately in
+[SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md](SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md).
+
 SHA256 of source: `56376219ff1f73830c1ee40553782807326cc36976dfb127e176cdf18265386c`.
 SHA256 of checkpoint: `5b065c2368bc5373be78ec64f6ec0c5abf5506acdb431e94cc98ef1a36667e7c`.
 

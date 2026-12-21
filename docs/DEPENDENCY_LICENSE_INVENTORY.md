@@ -14,7 +14,13 @@ confidential information, and has no unresolved contributor ownership claims.
 The owner selected BSD-3-Clause and authorized public GitHub distribution and
 commercial use. The project license is [LICENSE](../LICENSE). These owner
 confirmations do not grant rights to third-party publications, data, or
-digitizations.
+digitizations. The owner additionally confirms that the original MATLAB EHL
+prototype was developed privately by Jan Hendrik Kehl with Microsoft Copilot,
+and was not obtained from another researcher, university, publication, or
+third-party software repository. The MATLAB prototype and its Python
+reproduction are treated as original project-developed material under the
+project license, subject to the ordinary review for any copied third-party
+expressions.
 
 For this candidate, `MANIFEST.in` and the release-artifact verifier exclude
 `cases/`, `examples/`, `docs/`, and `results/` from both wheel and sdist.
@@ -212,11 +218,14 @@ reference cases, and a derived result image. Examples include
 [`cases/experimental_validation_candidates.json`](../cases/experimental_validation_candidates.json),
 and `cases/maclaren_*` / `cases/nasa_d8317_*`. The Ciulli article's publisher
 record lists CC BY 3.0, but that does not resolve figure-specific exclusions
-or all attribution requirements. Rights for the Venner digitizations and
-other records have not been established. These files are excluded from the
-wheel and sdist; they remain private evidence and are not licensed by this
+or all attribution requirements. Redistribution rights for the Venner
+digitizations are not established. The NASA/MacLaren case files record
+attributed factual inputs and project-derived parameterizations, not
+reproduced publication figures; paper-specific prose and comparison tables
+remain subject to the review in the audit. These files are excluded from the
+wheel and sdist; third-party publication material is not licensed by this
 project license. The repository-wide file-by-file provenance assessment,
-including the MATLAB-source-specific Python reproduction, source attribution,
+including the owner-confirmed MATLAB prototype provenance, source attribution,
 generated plots, and required manual decisions, is in
 [SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md](SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md).
 
@@ -231,9 +240,10 @@ repository: its current tracked files and prior commits remain. Before making
 the repository public or distributing Git snapshots, either clear the
 remaining materials or use an owner-approved repository/history plan that
 removes uncleared research content. The current audit identifies the Ciulli
-and Venner digitizations and the MATLAB-source-specific reproductions as
-manual-clearance blockers. No files are deleted and no Git history is
-rewritten by this candidate task.
+and Venner digitizations and paper-specific prose reviews as open; the MATLAB
+prototype and its Python reproduction are not treated as third-party
+authorship risks. No files are deleted and no Git history is rewritten by
+this candidate task.
 
 ## Selected project license
 

@@ -1,18 +1,23 @@
 # Scientific-source provenance and copyright audit
 
-**Review basis:** tracked `develop` revision `26536d8`; 396 tracked files.
+**Review basis:** tracked `develop` revision `f34c124`; 396 tracked files,
+supplemented by the project owner's provenance confirmation on 2026-12-21.
 This is a repository evidence review, not legal advice or a guarantee that
 every expression is independently authored. The original research papers and
-the user-supplied MATLAB source/checkpoint discussed below are not tracked in
-this repository, so text/code similarity could not be checked against those
+the MATLAB source/checkpoint discussed below are not tracked in this
+repository, so paper-text similarity could not be checked against the
 originals.
 
 ## Summary and disposition
 
-The project owner has confirmed ownership of the project-authored solver,
-documentation, GUI, tests, and generated plots, and selected BSD-3-Clause.
-That confirmation does not grant rights to publication material or code from
-other sources.
+The project owner confirms that the original MATLAB EHL prototype was
+developed privately by Jan Hendrik Kehl with Microsoft Copilot. It was not
+obtained from another researcher, university, publication, or third-party
+software repository. The owner also confirmed project ownership and selected
+BSD-3-Clause. Accordingly, the MATLAB prototype and the Python reproduction
+are classified as original project-developed material, not material of
+unknown third-party authorship. This owner confirmation does not grant rights
+to separately published figures, data, or prose.
 
 The review found no vendored third-party EHL solver tree, paper PDF, scan of a
 publication figure, or original MATLAB source in tracked files. No obvious
@@ -20,28 +25,29 @@ verbatim publication passages or copied source headers were found in the
 tracked-code search. This is not a similarity scan and does not establish that
 all paper-specific prose is independently phrased.
 
-Two tracked source sets need clearance before public GitHub source
-distribution:
+The remaining publication-related clearance work concerns:
 
-1. The source-specific Python reproduction of a user-supplied MATLAB solver.
-   The MATLAB original's license or redistribution permission is not recorded.
-2. Digitized data from Ciulli et al. (2008) Figure 13 and Venner and ten
+1. Digitized data from Ciulli et al. (2008) Figure 13 and Venner and ten
    Napel (1990) Figures 5–6. The Ciulli article is listed as CC BY 3.0 in
    publisher metadata, but the applicable figure credit/license and required
    attribution have not been verified. No redistribution permission for the
    Venner digitizations was found.
+2. Paper-specific prose and comparison tables that need side-by-side review
+   against the publications. This is a review gap, not a finding of copying.
 
 These sources are already excluded from the wheel and sdist by `MANIFEST.in`.
 That exclusion does **not** clear tracked files, GitHub source archives, or
 reachable Git history. Public repository/source distribution remains blocked
-until the manual reviews below are resolved or the affected material is
-removed under an owner-approved repository/history plan.
+until these publication-material reviews are resolved or the affected
+material is removed under an owner-approved repository/history plan.
 
 ## Audit scope and evidence limits
 
 The review covered tracked Python source, examples, tests, documentation,
 cases, results, license/packaging files, and tracked binary extensions. The
-tracked research/binary files found were:
+owner's confirmation resolves the MATLAB prototype's project provenance;
+the original MATLAB source/checkpoint are not tracked. The tracked
+research/binary files found were:
 
 - `cases/ciulli_2008_figure13_s0_profiles.csv`: paper-figure digitization.
 - `results/ciulli_20261112_hybrid_1025_r20_1536mib_heartbeat_retry3/ciulli_15n_donor_15N_1025x1025_donor-flux_ACCEPTED_summary.png`:
@@ -57,13 +63,16 @@ an analytical dry-Hertz reference, and model diagnostics; it is not a
 reproduction of the paper figure or an overlay of the digitized Ciulli data.
 The NPZ fixtures are solver outputs, not publication datasets.
 
-This review uses source declarations, citations, repository search, file
-inventory and documentation context. It did not use an external code/text
-similarity database, compare every paragraph against full publication text,
-or establish rights from publisher websites or the original source authors.
-Absence of a repository license notice is not evidence that a work is
-infringing; equally, a citation alone is not permission to redistribute
-protected expression or a digitized dataset.
+This review uses source declarations, owner confirmation, citations,
+repository search, file inventory and documentation context. It did not use
+an external code/text similarity database or compare every paragraph against
+full publication text. The MATLAB source's authorship and project provenance
+are owner-confirmed; the remaining uncertainty is whether any expression
+from separately published sources appears in project material, not whether
+the MATLAB prototype came from an unknown third party. Absence of a repository
+license notice is not evidence that a work is infringing; equally, a citation
+alone is not permission to redistribute protected expression or a digitized
+dataset.
 
 The worktree also contains untracked development material: `.kilo/`, three
 case JSON files, `ehl-run.spec`, and `tests/test_reference_15n_donor_case.py`.
@@ -78,14 +87,15 @@ distribution without separate review.
 
 | File/location | Known or suspected source and material | License/permission evidence | Recommendation |
 |---|---|---|---|
-| `examples/audit_matlab_checkpoint.py:1`; `examples/reproduce_matlab_newton.py:1`; `examples/verify_matlab_reproduction.py:1`; `examples/investigate_matlab_globalization.py:1`; `examples/matlab_merit_direction.py:1`; `examples/compare_conservative_50n.py:1` | Project Python implementations that evaluate or reproduce the discrete pressure-only algorithm in the user-supplied `EHL_BorderedNewton_N33_ActiveSetAlpha.m` and checkpoint. The report explicitly documents source-compatible viscosity caps, pressure projection, finite-difference Jacobian, active-set/Schur/LM choices, and differences from production JFO. No MATLAB source code itself was found in the repository. | `docs/MATLAB_REFERENCE.md` records that the `.m` and `.mat` files were user supplied and gives hashes, but no license or redistribution permission. The project authorship confirmation does not cover that source. | **Review / exclude pending clearance.** Obtain source-owner permission covering this reproduction, or remove the source-specific implementation and dependent evidence from public history. Do not describe the Python code as copied; its provenance is source-specific and the license status is unresolved. |
-| `tests/test_matlab_checkpoint_audit.py`; `tests/test_matlab_newton_reproduction.py` | Tests for the project-authored evaluator and reproducer above; they exercise that source-specific behavior but do not contain the original MATLAB source. | Same unresolved source permission; tests are not independently licensed by the MATLAB source. | **Review / exclude with the related reproducer** unless the provenance review confirms the tests only encode independently expressed numerical invariants. |
-| `docs/MATLAB_REFERENCE.md`, `docs/MATLAB_LESSONS.md`, `docs/MATLAB_GLOBALIZATION.md`, and MATLAB-related sections in `docs/ROADMAP.md`, `docs/PHYSICS.md`, `docs/DONOR_TRANSPORT.md`, `docs/HAMROCK_DOWSON_VALIDATION.md`, and `docs/PROTOTYPE.md` | Project-authored descriptions of the supplied reference, its equations, measured checkpoint values, and comparisons. | The original source is referenced, but no redistribution grant is documented. | **Review.** Keep factual attribution and independently written analysis distinct from source expression; compare source-specific prose and tables against the supplied material before public source release. |
+| `examples/audit_matlab_checkpoint.py:1`; `examples/reproduce_matlab_newton.py:1`; `examples/verify_matlab_reproduction.py:1`; `examples/investigate_matlab_globalization.py:1`; `examples/matlab_merit_direction.py:1`; `examples/compare_conservative_50n.py:1` | Project-developed Python implementations and diagnostics for the project's original MATLAB EHL prototype. They preserve selected source algorithm behavior, including viscosity caps, pressure projection, finite-difference Jacobian, and active-set/Schur/LM choices, while documenting differences from production JFO. | Owner confirms the MATLAB prototype was privately developed by Jan Hendrik Kehl with Microsoft Copilot, not obtained from an external researcher, institution, publication, or repository. Project ownership is covered by the BSD-3-Clause project license. | **Retain as original project-developed material.** Continue normal attribution for the underlying scientific equations; no evidence of copied third-party solver code was identified in this review. |
+| `tests/test_matlab_checkpoint_audit.py`; `tests/test_matlab_newton_reproduction.py` | Project tests for the owner-developed evaluator and Python reproduction; the original MATLAB source is not embedded in these tests. | Same owner-confirmed project provenance and project license. | **Retain** as project-developed tests. |
+| `docs/MATLAB_REFERENCE.md`, `docs/MATLAB_LESSONS.md`, `docs/MATLAB_GLOBALIZATION.md`, and MATLAB-related sections in `docs/ROADMAP.md`, `docs/PHYSICS.md`, `docs/DONOR_TRANSPORT.md`, `docs/HAMROCK_DOWSON_VALIDATION.md`, and `docs/PROTOTYPE.md` | Project-authored descriptions of the prototype, its equations, measured checkpoint values, and comparisons. | Owner confirms project origin for the MATLAB prototype. Separately published equations and research materials remain subject to the literature/data findings below. | **Retain the project provenance and technical history.** The open side-by-side prose review applies to publication-derived passages and tables, not to unknown MATLAB authorship. |
 | `src/ehl_solver/` | No specific external EHL solver source or copied code header was identified in the inspected project source. Solver modules implement the project's own NumPy/SciPy/PyTorch operators and equations. | Owner confirms project authorship; no third-party solver license was identified in the repository. The search is not a code-similarity proof. | **Retain**, with literature attribution for mathematical methods as listed below. |
 
 The MATLAB-related files are in `examples/` and `tests/`, excluded from the
-candidate wheel/sdist. That packaging exclusion does not clear them for a
-public repository.
+candidate wheel/sdist. They are classified as project-developed; the open
+public-source clearance items concern the publication-derived data and prose
+listed below, not MATLAB ownership.
 
 ### 2. Literature-derived equations and algorithms
 
@@ -133,27 +143,22 @@ implementation was copied.
 
 ## Unresolved manual decisions and release actions
 
-1. **MATLAB source permission:** confirm who owns
-   `EHL_BorderedNewton_N33_ActiveSetAlpha.m` and the checkpoint and whether
-   permission covers redistribution of the source-specific Python
-   reproduction. If not, remove the reproducer, dependent tests/docs, and
-   uncleared history from the public repository under an approved plan.
-2. **Ciulli Figure 13 rights:** inspect the article's figure credit and license
+1. **Ciulli Figure 13 rights:** inspect the article's figure credit and license
    scope, then record full CC BY attribution and modification notice if
    applicable; otherwise obtain permission or exclude the CSV and dependent
    comparison products.
-3. **Venner Figure 5/6 rights:** identify a redistribution license or obtain
+2. **Venner Figure 5/6 rights:** identify a redistribution license or obtain
    permission for the digitized arrays and their derived comparison outputs;
    otherwise exclude them from public source/history.
-4. **Paper-derived prose and tables:** compare the identified documentation
+3. **Paper-derived prose and tables:** compare the identified documentation
    sections against the original papers for close paraphrase or reproduction.
    Rewrite/quote/attribute as appropriate; this audit did not establish
    sentence-level originality.
-5. **Public Git source/history:** re-audit the exact public candidate tree and
+4. **Public Git source/history:** re-audit the exact public candidate tree and
    reachable history after the above decisions. Current `MANIFEST.in` excludes
    `cases/`, `examples/`, `docs/`, and `results/` from wheel/sdist, but source
    control distribution is not cleared by that packaging rule.
-6. **Untracked development files:** keep the listed `.kilo/` and user-worktree
+5. **Untracked development files:** keep the listed `.kilo/` and user-worktree
    files unstaged. Review authorship and source provenance separately before
    any future addition to tracked or public files.
 

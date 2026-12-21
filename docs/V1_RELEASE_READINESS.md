@@ -259,17 +259,24 @@ The repository-wide provenance and copyright review is recorded in
 and linked from the
 [release-rights inventory](DEPENDENCY_LICENSE_INVENTORY.md). No paper PDFs,
 scanned publication figures, or original MATLAB source files are tracked.
-However, the private tracked tree contains two publication digitizations
-(Ciulli Figure 13 and Venner/ten Napel Figures 5–6), a Python reproduction
-specific to user-supplied MATLAB code without recorded redistribution
-permission, and paper-dependent prose/comparison tables requiring manual
-review. The Ciulli article's publisher metadata is recorded as CC BY 3.0, but
-the figure-level scope and required attribution remain unverified.
+The project owner confirms the original MATLAB EHL prototype was developed
+privately by Jan Hendrik Kehl with Microsoft Copilot, not obtained from an
+external researcher, institution, publication, or software repository. The
+prototype and Python reproduction are therefore treated as
+project-developed material, subject to any evidence of copied third-party
+expressions.
+
+The private tracked tree contains the Ciulli Figure 13 and Venner/ten Napel
+Figures 5–6 digitizations, plus paper-dependent prose/comparison tables that
+require manual review. The Ciulli article's publisher metadata is recorded as
+CC BY 3.0, but the figure-level scope and required attribution remain
+unverified.
 
 **Status: public GitHub source distribution remains blocked.** Exclusion of
 `cases/`, `examples/`, `docs/`, and `results/` from wheel/sdist does not clear
 tracked Git files, source archives, or reachable history. Resolve the specific
-manual decisions in the audit report or remove uncleared material under an
-owner-approved repository/history plan before making the repository public.
-This assessment changes no scientific implementation or qualification
-result.
+publication-data and prose decisions in the audit report or remove uncleared
+material under an owner-approved repository/history plan before making the
+repository public. The MATLAB prototype itself is not an unknown
+third-party-authorship blocker. This assessment changes no scientific
+implementation or qualification result.

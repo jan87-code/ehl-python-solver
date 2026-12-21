@@ -336,14 +336,18 @@ artifact review, and remaining distribution gates are completed and approved.
 The tracked-source audit at
 [SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md](SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md)
 confirms that the wheel/sdist exclusions do not clear public Git distribution.
-Manual clearance remains required for (a) a source-specific Python
-reproduction of user-supplied MATLAB code with no recorded redistribution
-permission, (b) Ciulli Figure 13 digitized profiles whose figure-level CC BY
-scope and attribution have not been verified, (c) Venner and ten Napel Figures
-5–6 digitized arrays with no recorded redistribution license, and (d)
-paper-specific prose and comparison tables that need side-by-side source
-review. The project-implemented literature equations are separately
-attributed; no third-party solver source tree or publisher figures were found
-in tracked files. Until those review items are resolved or removed from the
-public candidate and its history under an approved plan, public GitHub source
-distribution remains **blocked**.
+The owner confirms the original MATLAB EHL prototype was privately developed
+by Jan Hendrik Kehl with Microsoft Copilot, not obtained from an external
+researcher, institution, publication, or repository. The prototype and its
+Python reproduction are treated as original project-developed material, not
+as an unknown third-party solver.
+
+Manual clearance remains required for (a) Ciulli Figure 13 digitized profiles
+whose figure-level CC BY scope and attribution have not been verified,
+(b) Venner and ten Napel Figures 5–6 digitized arrays with no recorded
+redistribution license, and (c) paper-specific prose and comparison tables
+that need side-by-side source review. The project-implemented literature
+equations are separately attributed; no third-party solver source tree or
+publisher figures were found in tracked files. Until those publication
+review items are resolved or removed from the public candidate and its history
+under an approved plan, public GitHub source distribution remains **blocked**.

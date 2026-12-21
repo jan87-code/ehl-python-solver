@@ -116,7 +116,7 @@ implementation was copied.
 | File/location | Known or suspected source and material | License/permission evidence | Recommendation |
 |---|---|---|---|
 | `cases/ciulli_2008_figure13_s0_profiles.csv` and adjacent `.attribution.md`; `cases/experimental_validation_candidates.json:128`; `tests/test_experimental_validation_candidates.py`; `tests/test_packaging_metadata.py`; `docs/EXPERIMENTAL_VALIDATION.md`; Figure 13 comparison sections in `docs/VALIDATION_REPORT.md` and `docs/ROADMAP.md`; Ciulli analysis scripts and shared metadata writer in `examples/` | 21-point transverse and 21-point longitudinal S=0 film profiles digitized from Ciulli, Draexl, and Stadler (2008), Figure 13, DOI `10.1155/2008/325187`. The CSV contains project-estimated pointwise digitization uncertainty; repository documentation records calibration, rounding, and that the paper did not apply the pressure-dependent refractive-index correction. | The article's first-page notice applies a Creative Commons Attribution License; Crossref records CC BY 3.0 for the version of record. Figure 13's caption has no separate credit/exclusion, and surrounding text presents it as the authors' sample results. The DOI landing page returned 403, so direct publisher-site PDF verification was unavailable. | **Cleared with attribution in the current tree.** The CSV sidecar, candidate JSON, tests, and comparison docs carry or point to the source/license/change notice. No separate permission is indicated by the evidence reviewed. The comparison generators now embed or write full attribution metadata; see generated outputs below. |
-| `examples/run_line_ehl_physical_diagnostics.py:44-66, 276-299, 502-517`; `examples/analyze_line_ehl_m20_grid_sensitivity.py:505-549, 612` | Arrays `VENNER_FIG5_X`, `VENNER_FIG5_PRESSURE`, `VENNER_FIG5_FILM_X`, and `VENNER_FIG5_FILM`, plus Figure 6 spike measurements, digitized from Venner and ten Napel (1990), Figures 5–6 and Table 1. The arrays drive comparison plots and error tables. | Citation and estimated digitization uncertainty are documented; no open license or permission is recorded. | **Exclude pending permission/rights confirmation.** Do not redistribute the arrays, derivative tables, or plots until cleared. |
+| `examples/run_line_ehl_physical_diagnostics.py:44-65`; `examples/run_line_ehl_m20_newton_continuation.py`; `examples/analyze_line_ehl_m20_grid_sensitivity.py` | Figure 5 digitized pressure/film arrays; Figure 6 digitized extrema locations and Table 1-reported extrema pressures. These are comparison references, not this project's numerical solution. The consumer scripts embed or plot comparisons. | The article's current publisher is Wiley; Crossref links publisher version-of-record terms, not an open license. The exact rights holder and permission to redistribute the digitizations remain unverified. | **Exclude pending permission/rights confirmation.** See the detailed inventory and non-destructive public-source plan below. |
 | `cases/experimental_validation_candidates.json`; `cases/ciulli_15n_donor.json`; `cases/nasa_d8317_table1_k1_probe*.json`; `cases/maclaren_pao4_20c_1p2_probe*.json` | Curated bibliographic records, reported experimental/model inputs, and project-derived SI parameterizations from Cameron–Gohar (1966), Gohar (1971), Ciulli et al. (2008), NASA TN D-8317/D-8166, and MacLaren and Kadiric (2024). These files do not contain article scans; the NASA case is explicitly a parameterized numerical-table probe, and the MacLaren case records conditional assumptions rather than digitized Figure 7 data. | Sources are cited in the associated docs. No blanket redistribution permission is recorded. Most values are factual operating/table data, but the selection/compilation and any figure-derived points require source-specific review. | **Retain with precise attribution after review.** Preserve the distinction between reported facts, inferred/rounded values, and project assumptions; exclude any plot-derived series without a rights basis. |
 | `cases/ciulli_15n_donor.json`; `cases/ciulli_20261112_device_preconditioner_diagnostics.json`; `cases/ciulli_20261112_device_preconditioner_root_cause_v2.json`; `cases/ciulli_513_donor_run_metadata.json`; `cases/ciulli_513_seed_sensitivity_summary.json`; `cases/ciulli_core_ridge_diagnostic_summary.json`; `cases/ciulli_jfo_device_operator_summary.json`; `cases/ciulli_outlet_device_diagnostic_summary.json`; local untracked `cases/ciulli_20261112_device_preconditioner_root_cause.json` | Ciulli operating-point inputs and project-generated run metadata, seed sensitivity, numerical audits, and solver diagnostics. These names do not indicate that the content was extracted from Figure 13; the Figure 13-dependent data path is listed separately above. | The cases/diagnostics are separate from the digitized Figure 13 series. Inputs and paper-specific context still need their own source review; numerical state and diagnostic outputs are project generated. The untracked file is pre-existing and was not changed. | **Not Figure 13 derivatives.** Retain as private/project evidence; assess other reported inputs and provenance independently before public distribution. |
 | Other tracked `examples/*ciulli*.py` and `tests/test_ciulli_*.py` files not named above | Project-authored solver runners, device/elasticity/JFO benchmarks, outlet/grid diagnostics, and tests. The exact CSV readers are the three analysis scripts listed in the Figure 13 row; other Ciulli-named files concern operating-point or numerical studies. | No external source code was identified; papers and case operating inputs are separately cited in the associated docs. | **Retain as project code**, subject to separate provenance review of any paper-derived constants/data; not Figure 13 data unless a direct profile consumer is identified. |
@@ -159,6 +159,112 @@ implementation was copied.
   uncleared Venner digitizations before public source distribution. The
   attributed Ciulli profile data may remain in the current source tree under
   CC BY 3.0; retain the adjacent attribution notice.
+
+## Venner/ten Napel Figures 5–6 rights and exclusion review (2026-12-21)
+
+**Disposition: not cleared for public source distribution.** This is a
+conservative release decision, not a finding of infringement or a legal
+opinion. Digitization can involve factual data and jurisdiction-specific
+exceptions; neither an open license nor permission for this particular use
+has been established. Citation by itself is not a reuse grant.
+
+### Publication and evidence
+
+- C. H. Venner and W. E. ten Napel, “Numerical calculations of the pressure
+  spike in elastohydrodynamic lubrication,” *Lubrication Science* **2**(4),
+  321–335 (July 1990), [doi:10.1002/ls.3010020404](https://doi.org/10.1002/ls.3010020404).
+  [Crossref's article record](https://api.crossref.org/works/10.1002%2Fls.3010020404)
+  identifies Wiley as the current publisher and supplies a version-of-record
+  license link to `http://onlinelibrary.wiley.com/termsAndConditions#vor`,
+  effective 2006-04-17. This is a publisher-terms reference, not a
+  Creative Commons or other verified open redistribution license. The 2006
+  date is not the 1990 publication date or evidence of earlier ownership.
+- The [University of Twente article PDF](https://ris.utwente.nl/ws/files/6559708/Venner90numerical.pdf)
+  was inspected locally. Its Figure 5 caption identifies pressure and film;
+  Figure 6 is an outlet pressure detail, and Table 1 reports convergence of
+  spike and preceding-minimum pressure. The copy's text extraction did not
+  identify a copyright holder or reuse license. Free repository access does
+  not authorize redistribution. Wiley's DOI page and linked terms returned
+  HTTP 403, so neither the publisher PDF nor the exact publisher terms could
+  be checked directly. The copyright holder and any figure-specific exclusions
+  or third-party rights are **unknown**, not assumed to be Wiley or the authors.
+- [OpenAlex](https://api.openalex.org/works/https://doi.org/10.1002/ls.3010020404)
+  lists the publisher location with no license and a separately accessible
+  green repository copy. This does not resolve reuse rights. Wiley's
+  [permissions guidance](https://authors.aws.wiley.com/author-resources/Journal-Authors/Prepare/permissions-material.html)
+  explains how to seek permissions; it is not an article-specific grant.
+  Do not substitute the similarly named 1990 ASME paper by Venner, ten Napel,
+  **and Bosma**: it has a different DOI and was not the cited source.
+- Seek written authorization from the actual rights holder or authorized
+  licensing agent covering digitization, adaptation, public source/archives,
+  worldwide redistribution, and commercial use. Confirm whether Table 1
+  values and adapted comparison plots are covered, any sublicensing or
+  attribution conditions, and figure-level third-party rights. Preserve the
+  grant. If permission is obtained, use its exact terms; no license or
+  copyright notice is invented here.
+
+### Asset inventory and dependency boundaries
+
+| Location | Content and disposition |
+| --- | --- |
+| `examples/run_line_ehl_physical_diagnostics.py:44-65` | Figure 5 pressure and film arrays and their project-estimated read-off uncertainties; Figure 6 read-off extrema locations; the extrema pressures are recorded as reported Table 1 values. Other functions map operating conditions and run independent calculations. **Exclude the publication-derived constants and their comparisons pending clearance.** |
+| `examples/run_line_ehl_m20_newton_continuation.py` | Imports these arrays, uses a digitized central-film estimate in preflight, and emits comparisons and a plot. Computed solver states are project-generated; the mixed reports/plots are not publication-free merely because the numerical curves are original. **Exclude or separate comparison-dependent code in any public snapshot.** |
+| `examples/analyze_line_ehl_m20_grid_sensitivity.py` | Imports the arrays and extrema, makes reference error tables and overlays, and mixes reference residuals into some grid metrics. Grid-to-grid numerical differences are distinct from the published points. **Exclude the mixed script or split it and revalidate before publication.** |
+| `tests/test_line_ehl_physical_diagnostics.py`; `tests/test_line_ehl_m20_grid_sensitivity.py` | Import the first and third examples respectively; the latter's five tests exercise synthetic grid-analysis inputs rather than the published arrays. `tests/test_packaging_metadata.py` references an example path only to test exclusion. **Adjust dependencies, not numerical gates**, if making a sanitized source tree. |
+| `docs/PHYSICS.md`, “Published high-M line-contact benchmark” and “Comparison with digitized Venner-ten Napel profiles”; `docs/ROADMAP.md`, line-contact milestone; `docs/CONTACT_GEOMETRY.md`, line-EHL section | Contain published-derived points, reference-relative errors and/or comparative conclusions alongside independent computed values. **Review and remove or replace publication-derived comparisons in a public snapshot**; preserve project-only results and qualify claims. `docs/RESEARCH_PREVIEW_0_1_0.md`, `docs/V1_RELEASE_READINESS.md`, this audit and the rights inventory identify the citation or risk, not the arrays. Paper-specific prose still requires separate review. |
+| Ignored local `results/line_ehl_m20_grid_analysis_corrected*`, `_final`, `_normcheck`, `_pre2049`, `_python313` | `profiles_and_reference.png`, `reference_comparison.csv` and `summary.json` contain publication comparisons; `outlet_detail.png` in `_corrected_v2` overlays them. `grid_metrics.csv` includes reference-relative columns. `grid_differences.png`, grid-to-grid and scalar sensitivity values use project results, but keep mixed directories private until individual files are reviewed. |
+| Ignored local accepted `results/line_ehl_m20_newton_{257_finalized,513_refine_v3,1025_refine_v1,2049_refine_v1,4097_refine_v1}` | `diagnostics.png` overlays the digitization, and `summary.json` contains `published_profile_comparison`. `solution.npz` and `profiles.csv` contain computed fields; they are not digitized publication arrays. Preflight, checkpoints, and other metadata can still contain references or assumptions and require individual inspection. Do not copy entire directories into a public release. |
+| Other local `results/line_ehl_m20_newton_*`, nested attempts and `results/line_ehl_physics_investigation` | Private run/checkpoint evidence and generated diagnostics. Some reports include benchmark context or comparisons; classify each actual file before reuse. No publication figure image was identified in the checked paths. A broader `results/` text search encountered access-denied directories, so it was not exhaustive. |
+| `src/ehl_solver/`, current tracked results and distributions | No `VENNER_FIG*`/`VENNER_SPIKE*` data or comparison-script imports were found in `src/`. Current Git tracks only the separately assessed Ciulli results image/metadata, not line-EHL result images. `MANIFEST.in` prunes `examples/`, `docs/`, `cases/`, and `results/`; this does not sanitize Git. |
+
+### Reachable history and safe publication plan
+
+The 398 commit trees reachable from local and remote refs were searched for
+Venner/ten Napel identifiers, representative array text, and comparison keys
+under `src/`, `examples/`, `tests/`, `docs/`, `cases/`, and `results/`.
+The Figure 5 arrays appear by commit
+`599f58af2c16897ff37681993b57d9aa05ba8b9d`
+(blob `aadf66e2dc62686ee19f868824b955d283489fe4`), reachable from
+`develop` and `origin/develop`. Comparison consumers appear in subsequent
+commits, including `f618bbe05e20526215a9390174dda1b6b3ff5b09` and
+`9c30039b4d46acfa00136d7064dc3cffad8fbad5`. The history's 172 tracked
+`results/` paths include other historical result assets; none was named as a
+line-EHL/Venner result. Text/name searching cannot establish the provenance
+of every binary or uncover every paraphrase. Initial commit
+`833b7c575f79f3cd2ac5b9b69955b911a72d915f` also tracked `.venv/`, reachable
+from current branches; its contents require separate privacy and dependency
+rights review. No history has been modified.
+
+1. Keep this repository and its complete validation evidence private. Obtain
+   an article-specific rights decision or written permission first.
+2. If clearance cannot be obtained, prepare an **isolated sanitized snapshot**
+   from reviewed files without the arrays, comparisons, mixed figures,
+   reference-derived tables or unreviewed paper prose. Preserve independent
+   solver fields and tests only after checking their individual contents.
+   Do not claim that deleting files from the current tip sanitizes history.
+3. If the owner later approves a separate public repository, start it from
+   the sanitized snapshot **without importing the private Git object graph,
+   refs, tags, or old archives**. Review all candidate files, dependencies,
+   images, metadata and source archives, and verify reachable public history
+   before any publication. Preserve the original private repository unchanged.
+   This is a proposed alternative, not authorization to create or publish it.
+4. On 2026-12-21 an isolated tracked-source snapshot with `src/ehl_solver`
+   and **no `examples/`** passed three focused CPU tests: configuration,
+   coupled line-load closure with independent audits, and feature-field
+   validation (Python 3.12.9). Removing the example modules without changing
+   their dependent tests caused both test modules above to fail collection.
+   A public snapshot must retain independently authored helpers/tests without
+   those imports or deliberately omit the comparison-specific tests, then run
+   full tests and packaging checks. The experiment is not a full release
+   qualification and made no changes to solver equations or tolerances.
+
+Additional checks on 2026-12-21: the two existing example-dependent test
+modules and packaging metadata tests passed together (13 tests). A temporary
+wheel and sdist passed `tests/verify_release_artifacts.py`, including the
+excluded-directory checks; the temporary artifacts were removed. The full
+pytest suite was not rerun for this documentation review. Unfiltered
+`ruff check .` reported the pre-existing untracked `.kilo` E501; Ruff passed
+with `.kilo` excluded.
 
 ## Unresolved manual decisions and release actions
 

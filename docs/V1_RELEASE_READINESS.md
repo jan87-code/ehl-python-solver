@@ -294,3 +294,22 @@ review, and full reachable-history review. Excluding `cases/`, `examples/`,
 source archives, or history. The MATLAB prototype itself is not an unknown
 third-party-authorship blocker. This assessment changes no scientific
 implementation or qualification result.
+
+**Venner/ten Napel follow-up (2026-12-21): blocked for public source.**
+The [rights and exclusion review](SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md#vennerten-napel-figures-56-rights-and-exclusion-review-2026-12-21)
+identifies the exact article and Wiley's publisher-terms metadata, but not a
+copyright holder, open reuse license, or permission to redistribute its
+digitizations. The publisher page and terms returned 403; the accessible
+institutional copy does not itself grant reuse rights. Figure 5 arrays,
+Figure 6/Table 1 reference points, comparison scripts, some documentation,
+local comparison outputs and reachable history remain subject to review or
+exclusion. This is a conservative gate, not a finding of infringement.
+
+The audit proposes a separately reviewed public-safe snapshot without the
+private Git history, **only after owner approval**. Three inexpensive core
+line-solver checks passed in an isolated snapshot without examples, but two
+example-dependent test modules failed collection when their examples were
+omitted. Their dependencies must be resolved and the sanitized candidate
+retested. Historical `.venv/` content also needs a separate privacy/rights
+review. No files or history were removed, and no new public repository was
+created.

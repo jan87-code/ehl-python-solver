@@ -282,6 +282,34 @@ digitizations, or paper-specific prose/tables. The complete assessment and
 remaining repository-publication blockers are in
 [SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md](SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md).
 
+### Venner/ten Napel Figures 5–6 (2026-12-21)
+
+**Not cleared for public source distribution.** C. H. Venner and W. E. ten
+Napel, “Numerical calculations of the pressure spike in elastohydrodynamic
+lubrication,” *Lubrication Science* 2(4), 321–335 (1990),
+[doi:10.1002/ls.3010020404](https://doi.org/10.1002/ls.3010020404).
+[Crossref](https://api.crossref.org/works/10.1002%2Fls.3010020404)
+identifies Wiley as current publisher and links version-of-record publisher
+terms; no open reuse license is established. The publisher page and terms
+returned HTTP 403. An accessible
+[University of Twente copy](https://ris.utwente.nl/ws/files/6559708/Venner90numerical.pdf)
+confirms the figure/table context but does not establish a copyright holder
+or an article-specific redistribution grant. Access and citation alone
+are not permission. This cautious disposition is not an infringement finding.
+
+The private Figure 5 digitized pressure/film arrays and Figure 6/Table 1
+extrema appear in `examples/run_line_ehl_physical_diagnostics.py`; two other
+tracked examples consume them and emit mixed comparison outputs. Local
+ignored comparison figures and reports, reference-derived documentation
+tables, and historical commits also require exclusion or clearance. The
+project's independently calculated fields are not the publication's
+digitization, although files combining both must be reviewed as a whole.
+The [source audit](SCIENTIFIC_SOURCE_PROVENANCE_AUDIT.md#vennerten-napel-figures-56-rights-and-exclusion-review-2026-12-21)
+lists paths, evidence, historical objects, search limitations, and a
+non-destructive public-safe snapshot plan. It also records that tests
+importing excluded examples must be separated or adjusted. The linked
+publisher terms are not being represented as a license to redistribute.
+
 The three sdist fixtures in
 [`tests/fixtures/cpu_release_validation/`](../tests/fixtures/cpu_release_validation/)
 are project-generated finite-roller solver outputs seeded from Hertz contact,
@@ -292,11 +320,12 @@ Excluding those assets from wheel/sdist does not sanitize the GitHub
 repository: its current tracked files and prior commits remain. Before making
 the repository public or distributing Git snapshots, either clear the
 remaining materials or use an owner-approved repository/history plan that
-removes uncleared research content. The current audit identifies the Ciulli
-and Venner digitizations and paper-specific prose reviews as open; the MATLAB
+removes uncleared research content. Ciulli Figure 13 has an attributed,
+evidence-based clearance with the documented publisher-PDF limitation;
+Venner digitizations and paper-specific prose remain open. The MATLAB
 prototype and its Python reproduction are not treated as third-party
 authorship risks. No files are deleted and no Git history is rewritten by
-this candidate task.
+this review.
 
 ## Selected project license
 
